@@ -5,7 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "node src/index.js",
-    "build": "echo 'Backend ready'"
+    "build": "echo 'Backend ready'",
+    "start": "node --env-file=.env index.js"
+  },
+  "dependencies": {
+    "@supabase/server": "^1.10.0",
+    "dotenv": "^18.0.10"
   }
 }
-

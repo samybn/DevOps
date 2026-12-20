@@ -1,44 +1,43 @@
-/**
- * Backend Service - Gestion des Soutenances de Doctorat
- * Service Node.js (Healthcheck, Tâches planifiées de relance, Rappels de soutenances)
- */
+import express from 'express';
 
-import http from 'node:http';
-
+const app = express();
 const PORT = process.env.PORT || 3001;
 
-const server = http.createServer((req, res) => {
-  // CORS headers
+app.use(express.json());
+
+app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
-    res.writeHead(204);
-    res.end();
-    return;
+    return res.sendStatus(204);
   }
 
-  const url = new URL(req.url || '/', `http://${req.headers.host}`);
-
-  if (url.pathname === '/health' || url.pathname === '/') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        status: 'ok',
-        service: 'soutenances-backend',
-        timestamp: new Date().toISOString(),
-        uptime: process.uptime(),
-      })
-    );
-    return;
-  }
-
-  res.writeHead(404, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ error: 'Not Found' }));
+  next();
 });
 
-server.listen(PORT, () => {
-  console.log(`[backend] Service démarré sur http://localhost:${PORT}`);
+
+app.get(['/', '/health'], (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'soutenances-backend',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+  });
 });
 
+
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not Found' });
+});
+
+// err middleware
+app.use((err, req, res, next) => {
+  console.error('backend Erreur:', err);
+  res.status(500).json({ error: 'Internal Server Error' });
+});
+
+app.listen(PORT, () => {
+  console.log(`backend sur http://localhost:${PORT}`);
+});

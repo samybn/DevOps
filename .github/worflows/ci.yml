@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend - lint et tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22       
+          cache: npm              
+
+      - name: Installer les dépendances du backend
+        run: npm ci -w backend
+
+      - name: Lint (ESLint)
+        run: npm run lint -w backend
+
+      - name: Tests
+        run: npm test -w backend

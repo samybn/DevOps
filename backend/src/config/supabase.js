@@ -1,33 +1,52 @@
 import 'dotenv/config';
-import { createAdminClient } from '@supabase/server/core';
+import { createClient } from '@supabase/supabase-js';
 
-export const supabase = createAdminClient();
+let supabaseInstance = null;
 
-
-export async function testerConnexion() {
+export function getSupabaseClient() {
     const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SECRET_KEY;
+    const secretKey = process.env.SUPABASE_SECRET_KEY;
 
-    if (!url || !key) {
-        return { ok: false, error: 'Variables SUPABASE_URL ou SUPABASE_SECRET_KEY manquantes.' };
+    if (!url || !secretKey) {
+        throw new Error(
+            'Variables SUPABASE_URL ou SUPABASE_SECRET_KEY manquantes.'
+        );
     }
 
-    try {
-        // Requête HEAD sur la racine REST : vérifie l'URL et la clé
-        const response = await fetch(`${url}/rest/v1/`, {
-            method: 'HEAD',
-            headers: {
-                'apikey': key,
-                'Authorization': `Bearer ${key}`,
+    if (!supabaseInstance) {
+        supabaseInstance = createClient(url, secretKey, {
+            auth: {
+                autoRefreshToken: false,
+                persistSession: false,
+                detectSessionInUrl: false,
             },
         });
+    }
 
-        if (response.ok) {
-            return { ok: true };
-        } else {
-            return { ok: false, error: `HTTP ${response.status}` };
+    return supabaseInstance;
+}
+
+export async function testerConnexion() {
+    try {
+        const supabase = getSupabaseClient();
+
+        const { error } = await supabase
+            .from('app_users')
+            .select('id')
+            .limit(1);
+
+        if (error) {
+            return {
+                ok: false,
+                error: error.message,
+            };
         }
+
+        return { ok: true };
     } catch (err) {
-        return { ok: false, error: err.message };
+        return {
+            ok: false,
+            error: err.message,
+        };
     }
 }

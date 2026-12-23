@@ -1,8 +1,9 @@
+
 import 'dotenv/config';
 import { app } from './app.js';
 
-const PORT = process.env.PORT;
+const PORT = Number(process.env.PORT) || 3000;
 
-app.listen(PORT, () => {
-  console.info(`backend Serveur démarré sur http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+    console.info(`Backend démarré sur http://localhost:${PORT}`);
 });

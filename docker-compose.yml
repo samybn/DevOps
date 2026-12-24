@@ -1,0 +1,42 @@
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: soutenances-backend
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      SUPABASE_BUCKET_MANUSCRITS: ${SUPABASE_BUCKET_MANUSCRITS:-manuscrits}
+      SUPABASE_BUCKET_RAPPORTS_JURY: ${SUPABASE_BUCKET_RAPPORTS_JURY:-rapports-jury}
+      SUPABASE_BUCKET_PROCES_VERBAUX: ${SUPABASE_BUCKET_PROCES_VERBAUX:-proces-verbaux}
+      SUPABASE_BUCKET_DOCUMENTS_OFFICIELS: ${SUPABASE_BUCKET_DOCUMENTS_OFFICIELS:-documents-officiels}
+      SUPABASE_BUCKET_ARCHIVES: ${SUPABASE_BUCKET_ARCHIVES:-archives}
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: soutenances-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

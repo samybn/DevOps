@@ -1,5 +1,10 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
+import { TABLES } from './schema.js';
+
+dotenv.config({
+    path: new URL('../../../.env', import.meta.url),
+});
 
 let supabaseInstance = null;
 
@@ -31,7 +36,7 @@ export async function testerConnexion() {
         const supabase = getSupabaseClient();
 
         const { error } = await supabase
-            .from('app_users')
+            .from(TABLES.USERS)
             .select('id')
             .limit(1);
 

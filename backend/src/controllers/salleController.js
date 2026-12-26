@@ -1,4 +1,4 @@
-import { getAllSalles, getSalleById, createSalle, updateSalle, deleteSalle } from "../services/salleService";
+import { getAllSalles, getSalleById, createSalle, updateSalle, deleteSalle } from "../services/salleService.js";
 
 
 const CHAMPS_AUTORISE = ['numero', 'bloc', 'localisation', 'capacite', 'visioconference', 'equipements', 'est_active'];
@@ -70,7 +70,7 @@ const SalleController = {
     delete: async (req,res) => {
         const { data, error } = await deleteSalle(req.params.id);
 
-        // 23503 : la salle est encore utilisée par une soutenance (clé étrangère)
+        // 23503 code erreur foreign key
         if (error?.code === '23503') {
             return res.status(409).json({ error: 'Salle utilisée par une soutenance' });
         }

@@ -1,0 +1,195 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  verify-frontend:
+    name: Frontend - vérification et build
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+
+    steps:
+      - name: Récupérer le code validé par la CI
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances du frontend
+        run: npm ci -w frontend
+
+      - name: Build de production (TypeScript + Vite)
+        run: npm run build -w frontend
+
+  publish-images:
+    name: Docker - build et publication (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    needs: verify-frontend
+    strategy:
+      fail-fast: true
+      matrix:
+        service: [backend, frontend]
+
+    steps:
+      - name: Récupérer le code validé par la CI
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Préparer les métadonnées d'image GHCR
+        id: meta
+        env:
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          IMAGE_NAME="ghcr.io/${REPO,,}-${SERVICE}"
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          echo "image=${IMAGE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${IMAGE_NAME}:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "latest_tag=${IMAGE_NAME}:latest" >> "$GITHUB_OUTPUT"
+
+      - name: Configurer Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Connexion à GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construire et pousser l'image Docker
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.service }}/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.latest_tag }}
+            ${{ steps.meta.outputs.sha_tag }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  smoke-test:
+    name: Vérification des conteneurs publiés
+    runs-on: ubuntu-latest
+    needs: publish-images
+
+    steps:
+      - name: Connexion à GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lancer les images et tester les endpoints (Backend + Nginx)
+        env:
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          BACKEND_IMAGE="ghcr.io/${REPO,,}-backend:sha-${SHORT_SHA}"
+          FRONTEND_IMAGE="ghcr.io/${REPO,,}-frontend:sha-${SHORT_SHA}"
+
+          docker network create soutenances-smoke
+
+          docker run -d --name backend \
+            --network soutenances-smoke \
+            -e NODE_ENV=production \
+            -e PORT=3000 \
+            -p 3000:3000 \
+            "$BACKEND_IMAGE"
+
+          docker run -d --name frontend \
+            --network soutenances-smoke \
+            -p 5173:80 \
+            "$FRONTEND_IMAGE"
+
+          echo "Attente du démarrage du backend..."
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:3000/health > /dev/null; then
+              break
+            fi
+            if [ "$i" -eq 20 ]; then
+              echo "Échec du healthcheck backend"
+              docker logs backend
+              exit 1
+            fi
+            sleep 1
+          done
+
+          echo "Backend /health :"
+          curl -fsS http://127.0.0.1:3000/health && echo ""
+
+          echo "Frontend / (HTML React) :"
+          curl -fsS http://127.0.0.1:5173/ | grep -q 'id="root"'
+
+          echo "Proxy Nginx /health -> backend:3000 :"
+          curl -fsS http://127.0.0.1:5173/health | grep -q '"status":"ok"'
+
+          echo "Proxy Nginx /api/test -> 404 JSON backend :"
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5173/api/test)
+          test "$STATUS" -eq 404
+
+          echo "Smoke test Docker réussi."
+
+      - name: Nettoyer les conteneurs de test
+        if: always()
+        run: |
+          docker rm -f frontend backend 2>/dev/null || true
+          docker network rm soutenances-smoke 2>/dev/null || true
+
+  deploy:
+    name: Déploiement continu (production)
+    runs-on: ubuntu-latest
+    needs: smoke-test
+    environment: production
+
+    steps:
+      - name: Déclencher le déploiement via webhook (si configuré)
+        env:
+          DEPLOY_WEBHOOK_BACKEND: ${{ secrets.DEPLOY_WEBHOOK_BACKEND }}
+          DEPLOY_WEBHOOK_FRONTEND: ${{ secrets.DEPLOY_WEBHOOK_FRONTEND }}
+        run: |
+          set -euo pipefail
+          triggered=0
+
+          if [ -n "$DEPLOY_WEBHOOK_BACKEND" ]; then
+            echo "Déclenchement du déploiement backend..."
+            curl -fsSL -X POST "$DEPLOY_WEBHOOK_BACKEND" > /dev/null
+            triggered=1
+          fi
+
+          if [ -n "$DEPLOY_WEBHOOK_FRONTEND" ]; then
+            echo "Déclenchement du déploiement frontend..."
+            curl -fsSL -X POST "$DEPLOY_WEBHOOK_FRONTEND" > /dev/null
+            triggered=1
+          fi
+
+          if [ "$triggered" -eq 0 ]; then
+            echo "::notice::Aucun secret DEPLOY_WEBHOOK_BACKEND / DEPLOY_WEBHOOK_FRONTEND configuré. Les images GHCR sont publiées et vérifiées, prêtes à être déployées."
+          fi

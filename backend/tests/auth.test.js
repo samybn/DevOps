@@ -20,6 +20,9 @@ import {
 import {
     loginUser,
     envoyerLienActivationPourAdmin,
+    requestPasswordReset,
+    resetPasswordWithToken,
+    changePasswordForUser,
 } from '../src/modules/auth/service.js';
 import { modifierMonProfil } from '../src/modules/profil/service.js';
 
@@ -262,4 +265,152 @@ test('modifierMonProfil interdit la modification du rôle et autorise telephone 
     assert.equal(updated.telephone, '0550123456');
     assert.equal(updated.preferences.notifications, false);
     assert.equal(updated.preferences.langue, 'fr');
+});
+
+// ── Forgot / Reset / Change password ────────────────────────────────────────
+test('requestPasswordReset répond neutre si email inconnu ou inactif, et envoie un lien activation/reset', async () => {
+    const unknown = await requestPasswordReset(
+        { email: 'inconnu@univ-demo.dz' },
+        { supabaseClient: makeFakeSupabase({ userRow: null }) }
+    );
+    assert.equal(unknown.ok, true);
+    assert.match(unknown.message, /Si cette adresse/i);
+
+    const inactive = await requestPasswordReset(
+        { email: 'off@univ-demo.dz' },
+        {
+            supabaseClient: makeFakeSupabase({
+                userRow: { id: 'u-off', email: 'off@univ-demo.dz', password_hash: 'x' },
+                profileRow: { nom: 'Off', prenom: 'User', actif: false },
+            }),
+        }
+    );
+    assert.equal(inactive.ok, true);
+    assert.equal(inactive.message, unknown.message);
+
+    // Compte non activé (password_hash = null) -> activation 48h sans révéler d'info
+    const audits = [];
+    const sbActivation = {
+        from: (table) => ({
+            select: () => ({
+                eq: () => ({
+                    maybeSingle: async () => {
+                        if (table === 'users') {
+                            return { data: { id: 'u-new', email: 'new@univ-demo.dz', password_hash: null }, error: null };
+                        }
+                        if (table === 'profile') {
+                            return { data: { nom: 'New', prenom: 'Doc', actif: true }, error: null };
+                        }
+                        return { data: null, error: null };
+                    },
+                }),
+            }),
+            insert: (payload) => {
+                audits.push(payload);
+                return { select: () => ({ single: async () => ({ data: { id: 'a1' }, error: null }) }) };
+            },
+        }),
+    };
+    const resAct = await requestPasswordReset(
+        { email: 'new@univ-demo.dz' },
+        { supabaseClient: sbActivation, emailOptions: { secret: TEST_SECRET, provider: 'mock' } }
+    );
+    assert.equal(resAct.ok, true);
+    assert.equal(resAct.message, unknown.message);
+    assert.equal(audits[0].action, 'DEMANDE_ACTIVATION');
+    assert.equal(audits[0].details.expiresIn, '48h');
+});
+
+test('resetPasswordWithToken active un compte, refuse un mot de passe faible et empêche la réutilisation', async () => {
+    const userState = { id: 'u-act', email: 'act@univ-demo.dz', password_hash: null };
+    const sb = {
+        from: (table) => ({
+            select: () => ({
+                eq: () => ({
+                    maybeSingle: async () => {
+                        if (table === 'users') return { data: { ...userState }, error: null };
+                        if (table === 'profile') return { data: { actif: true }, error: null };
+                        return { data: null, error: null };
+                    },
+                }),
+            }),
+            update: (payload) => ({
+                eq: async () => {
+                    if (table === 'users') userState.password_hash = payload.password_hash;
+                    return { data: null, error: null };
+                },
+            }),
+            insert: () => ({
+                select: () => ({ single: async () => ({ data: { id: 'a1' }, error: null }) }),
+            }),
+        }),
+    };
+
+    const { token } = creerTokenMotDePasse(
+        userState,
+        PASSWORD_LINK_PURPOSES.ACTIVATION,
+        { secret: TEST_SECRET }
+    );
+
+    await assert.rejects(
+        () => resetPasswordWithToken({ token, newPassword: 'court' }, { supabaseClient: sb, jwtSecret: TEST_SECRET }),
+        (err) => err.statusCode === 400
+    );
+
+    const ok = await resetPasswordWithToken(
+        { token, newPassword: 'MonPassword2026' },
+        { supabaseClient: sb, jwtSecret: TEST_SECRET }
+    );
+    assert.equal(ok.ok, true);
+    assert.equal(ok.mode, 'activation');
+    assert.ok(userState.password_hash.startsWith('scrypt$'));
+
+    // Réutilisation du même lien après activation -> refusée
+    await assert.rejects(
+        () => resetPasswordWithToken({ token, newPassword: 'AutrePassword2026' }, { supabaseClient: sb, jwtSecret: TEST_SECRET }),
+        (err) => err.statusCode === 400 && /déjà été utilisé/i.test(err.message)
+    );
+});
+
+test('changePasswordForUser vérifie l’ancien mot de passe et met à jour en scrypt', async () => {
+    const userState = {
+        id: 'u-cp',
+        email: 'cp@univ-demo.dz',
+        password_hash: hashPassword('AncienPass1'),
+    };
+    const sb = {
+        from: () => ({
+            select: () => ({
+                eq: () => ({
+                    maybeSingle: async () => ({ data: { ...userState }, error: null }),
+                }),
+            }),
+            update: (payload) => ({
+                eq: async () => {
+                    userState.password_hash = payload.password_hash;
+                    return { data: null, error: null };
+                },
+            }),
+            insert: () => ({
+                select: () => ({ single: async () => ({ data: { id: 'a1' }, error: null }) }),
+            }),
+        }),
+    };
+
+    await assert.rejects(
+        () => changePasswordForUser({ userId: 'u-cp', currentPassword: 'FauxPass1', newPassword: 'NouveauPass2' }, { supabaseClient: sb }),
+        (err) => err.statusCode === 400 && /incorrect/i.test(err.message)
+    );
+
+    await assert.rejects(
+        () => changePasswordForUser({ userId: 'u-cp', currentPassword: 'AncienPass1', newPassword: 'AncienPass1' }, { supabaseClient: sb }),
+        (err) => err.statusCode === 400 && /différent/i.test(err.message)
+    );
+
+    const res = await changePasswordForUser(
+        { userId: 'u-cp', currentPassword: 'AncienPass1', newPassword: 'NouveauPass2' },
+        { supabaseClient: sb }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(verifyPassword('NouveauPass2', userState.password_hash).valid, true);
 });

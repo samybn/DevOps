@@ -4,7 +4,13 @@ import {
     getSessionCookieOptions,
 } from '../../config/auth.js';
 import { getClientIp } from '../../services/audit.js';
-import { envoyerLienActivationPourAdmin, loginUser } from './service.js';
+import {
+    changePasswordForUser,
+    envoyerLienActivationPourAdmin,
+    loginUser,
+    requestPasswordReset,
+    resetPasswordWithToken,
+} from './service.js';
 
 export async function login(req, res, next) {
     try {
@@ -51,6 +57,48 @@ export async function sendActivation(req, res, next) {
             userId,
             email,
             adminId: req.user.id,
+            ipAddress: getClientIp(req),
+        });
+        return res.status(200).json(result);
+    } catch (err) {
+        return next(err);
+    }
+}
+
+export async function forgotPassword(req, res, next) {
+    try {
+        const { email } = req.body || {};
+        const result = await requestPasswordReset({
+            email,
+            ipAddress: getClientIp(req),
+        });
+        return res.status(200).json(result);
+    } catch (err) {
+        return next(err);
+    }
+}
+
+export async function resetPassword(req, res, next) {
+    try {
+        const { token, newPassword } = req.body || {};
+        const result = await resetPasswordWithToken({
+            token,
+            newPassword,
+            ipAddress: getClientIp(req),
+        });
+        return res.status(200).json(result);
+    } catch (err) {
+        return next(err);
+    }
+}
+
+export async function changePassword(req, res, next) {
+    try {
+        const { currentPassword, newPassword } = req.body || {};
+        const result = await changePasswordForUser({
+            userId: req.user.id,
+            currentPassword,
+            newPassword,
             ipAddress: getClientIp(req),
         });
         return res.status(200).json(result);

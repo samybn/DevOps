@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import authRoutes from './modules/auth/routes.js';
 import notificationsRoutes from './modules/notifications/routes.js';
 import profilRoutes from './modules/profil/routes.js';
+import adminUtilisateursRoutes from './modules/admin/utilisateurs/routes.js';
 
 dotenv.config({
     path: new URL('../../.env', import.meta.url),
@@ -31,6 +32,7 @@ app.get(['/', '/health'], (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/profil', profilRoutes);
+app.use('/api/admin/utilisateurs', adminUtilisateursRoutes);
 
 app.use((req, res) => {
     return res.status(404).json({

@@ -2,6 +2,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { ConnexionPage } from './pages/auth/ConnexionPage';
 import { MotDePasseOubliePage } from './pages/auth/MotDePasseOubliePage';
 import { ConfirmationResetPage } from './pages/auth/ConfirmationResetPage';
+import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { DemandeComptePage } from './pages/auth/DemandeComptePage';
 import { AppLayout } from './layouts/AppLayout';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { useAuth } from './context/AuthContext';
@@ -59,6 +61,8 @@ export function App() {
       <Route path="/connexion" element={<ConnexionPage />} />
       <Route path="/mot-de-passe-oublie" element={<MotDePasseOubliePage />} />
       <Route path="/confirmation-reset" element={<ConfirmationResetPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/demande-compte" element={<DemandeComptePage />} />
 
       {/* Public */}
       <Route path="/agenda" element={<AgendaPublic />} />

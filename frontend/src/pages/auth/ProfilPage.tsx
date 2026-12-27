@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, AlertCircle, Save, Phone } from 'lucide-react';
+import { Bell, CheckCircle2, AlertCircle, Save, Phone, KeyRound } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -28,6 +28,15 @@ export function ProfilPage() {
   );
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
+  const [pwdFeedback, setPwdFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
@@ -69,6 +78,55 @@ export function ProfilPage() {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdFeedback(null);
+
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      setPwdFeedback({
+        type: 'error',
+        message: 'Le nouveau mot de passe doit contenir au moins 8 caractères, une lettre et un chiffre.',
+      });
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPwdFeedback({
+        type: 'error',
+        message: 'Les deux nouveaux mots de passe ne correspondent pas.',
+      });
+      return;
+    }
+
+    setChangingPwd(true);
+    try {
+      const data = await apiFetch<{ ok: boolean; message: string }>(
+        '/api/auth/change-password',
+        {
+          method: 'POST',
+          body: JSON.stringify({ currentPassword, newPassword }),
+        }
+      );
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPwdFeedback({
+        type: 'success',
+        message: data.message,
+      });
+    } catch (err) {
+      setPwdFeedback({
+        type: 'error',
+        message:
+          err instanceof ApiError
+            ? err.message
+            : 'Erreur lors du changement de mot de passe.',
+      });
+    } finally {
+      setChangingPwd(false);
     }
   };
 
@@ -202,6 +260,78 @@ export function ProfilPage() {
           </div>
         </div>
       </form>
+
+      <Card className="gap-5">
+        <div className="flex items-center gap-3 w-full">
+          <div className="flex w-10 h-10 items-center justify-center bg-app-nested rounded-field shrink-0">
+            <KeyRound size={20} className="text-app-action" />
+          </div>
+          <div className="flex flex-col">
+            <h2 className="text-title text-app-text">Changer mon mot de passe</h2>
+            <span className="text-caption text-app-text-secondary">
+              Minimum 8 caractères, avec au moins une lettre et un chiffre.
+            </span>
+          </div>
+        </div>
+
+        <form onSubmit={handleChangePassword} className="grid grid-cols-3 gap-4 w-full max-lg:grid-cols-1">
+          <Input
+            id="profil-current-password"
+            label="Mot de passe actuel"
+            type="password"
+            required
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.currentTarget.value)}
+            placeholder="••••••••"
+          />
+          <Input
+            id="profil-new-password"
+            label="Nouveau mot de passe"
+            type="password"
+            required
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.currentTarget.value)}
+            placeholder="••••••••"
+          />
+          <Input
+            id="profil-confirm-password"
+            label="Confirmer le nouveau"
+            type="password"
+            required
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.currentTarget.value)}
+            placeholder="••••••••"
+          />
+
+          <div className="col-span-3 max-lg:col-span-1 flex items-center justify-between gap-4 flex-wrap pt-2">
+            <div className="flex-1 min-w-0">
+              {pwdFeedback && (
+                <div
+                  role="status"
+                  className={`inline-flex items-center gap-2 px-3 py-2 rounded-field text-caption ${
+                    pwdFeedback.type === 'success'
+                      ? 'bg-decision-admis-bg text-decision-admis-text'
+                      : 'bg-decision-ajourne-bg text-decision-ajourne-text'
+                  }`}
+                >
+                  {pwdFeedback.type === 'success' ? (
+                    <CheckCircle2 size={16} />
+                  ) : (
+                    <AlertCircle size={16} />
+                  )}
+                  <span>{pwdFeedback.message}</span>
+                </div>
+              )}
+            </div>
+            <Button type="submit" variant="outline" disabled={changingPwd} icon={<KeyRound size={16} />}>
+              {changingPwd ? 'Mise à jour…' : 'Mettre à jour le mot de passe'}
+            </Button>
+          </div>
+        </form>
+      </Card>
     </>
   );
 }

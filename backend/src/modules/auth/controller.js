@@ -8,6 +8,7 @@ import {
     changePasswordForUser,
     envoyerLienActivationPourAdmin,
     loginUser,
+    requestAccount,
     requestPasswordReset,
     resetPasswordWithToken,
 } from './service.js';
@@ -87,6 +88,15 @@ export async function resetPassword(req, res, next) {
             ipAddress: getClientIp(req),
         });
         return res.status(200).json(result);
+    } catch (err) {
+        return next(err);
+    }
+}
+
+export async function createAccountRequest(req, res, next) {
+    try {
+        const result = await requestAccount(req.body, getClientIp(req));
+        return res.status(201).json(result);
     } catch (err) {
         return next(err);
     }

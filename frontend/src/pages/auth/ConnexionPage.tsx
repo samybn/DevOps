@@ -114,9 +114,17 @@ export function ConnexionPage() {
       </form>
 
       <hr className="w-full border-0 h-px bg-app-border" />
-      <p className="text-caption text-app-text-secondary">
-        Compte non encore activé ? Utilisez le lien d&apos;activation reçu par e-mail ou contactez l&apos;administration (support@univ-demo.dz).
-      </p>
+      <div className="flex flex-col gap-2 w-full">
+        <p className="text-caption text-app-text-secondary">
+          Vous n&apos;avez pas encore de compte ?{' '}
+          <Link to="/demande-compte" className="text-app-link font-medium">
+            Demander un compte →
+          </Link>
+        </p>
+        <p className="text-tiny text-app-text-secondary">
+          L&apos;administrateur validera votre demande et vous transmettra vos accès.
+        </p>
+      </div>
     </AuthLayout>
   );
 }

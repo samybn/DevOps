@@ -1,28 +1,22 @@
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import { Header } from '../components/layout/Header';
-
-type Role = 'doctorant' | 'directeur' | 'departement' | 'jury' | 'scolarite' | 'admin';
-
-const roleBreadcrumbs: Record<Role, string> = {
-  doctorant: 'Doctorant',
-  directeur: 'Directeur de thèse',
-  departement: 'Responsable de département',
-  jury: 'Membre de jury',
-  scolarite: 'Scolarité',
-  admin: 'Administration',
-};
+import { useAuth } from '@/context/AuthContext';
+import { ROLE_LABELS, type UserRole } from '@/lib/api';
 
 interface AppLayoutProps {
-  role: Role;
+  role?: UserRole;
 }
 
 export function AppLayout({ role }: AppLayoutProps) {
+  const { user } = useAuth();
+  const activeRole: UserRole = role || user?.role || 'doctorant';
+
   return (
     <div className="flex min-h-screen w-full bg-app-bg">
-      <Sidebar role={role} />
+      <Sidebar role={activeRole} />
       <div className="flex flex-col flex-1 min-w-0">
-        <Header breadcrumb={roleBreadcrumbs[role]} />
+        <Header breadcrumb={ROLE_LABELS[activeRole]} />
         <div className="flex flex-col flex-1 p-8 gap-6">
           <Outlet />
         </div>
@@ -34,4 +28,3 @@ export function AppLayout({ role }: AppLayoutProps) {
     </div>
   );
 }
-

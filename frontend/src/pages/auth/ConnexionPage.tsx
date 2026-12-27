@@ -1,30 +1,46 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Eye, EyeOff, LogIn } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Mail, Eye, EyeOff, LogIn, AlertCircle, Calendar } from 'lucide-react';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-
-const roles = [
-  { label: 'Doctorant', path: '/doctorant' },
-  { label: 'Directeur de thèse', path: '/directeur/doctorants' },
-  { label: 'Responsable de département', path: '/departement/validations' },
-  { label: 'Membre de jury', path: '/jury/theses' },
-  { label: 'Scolarité', path: '/scolarite' },
-  { label: 'Administrateur', path: '/admin/utilisateurs' },
-];
+import { useAuth } from '@/context/AuthContext';
+import { ApiError } from '@/lib/api';
 
 export function ConnexionPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('amira.benali@univ-demo.dz');
-  const [password, setPassword] = useState('');
-  const [selectedRole, setSelectedRole] = useState('Doctorant');
-  const [showPassword, setShowPassword] = useState(false);
+  const location = useLocation();
+  const { login } = useAuth();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const fromPath = (location.state as { from?: string } | null)?.from;
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const role = roles.find((r) => r.label === selectedRole);
-    if (role) navigate(role.path);
+    setErrorMessage(null);
+    setSubmitting(true);
+
+    try {
+      const result = await login(email.trim(), password);
+      const target =
+        fromPath && fromPath !== '/connexion' && fromPath !== '/'
+          ? fromPath
+          : result.redirectTo;
+      navigate(target, { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrorMessage(err.message);
+      } else {
+        setErrorMessage('Impossible de joindre le serveur. Veuillez réessayer.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -32,10 +48,20 @@ export function ConnexionPage() {
       <span className="text-caption text-app-text-secondary tracking-wide">ESPACE UNIVERSITAIRE</span>
       <h2 className="font-serif text-h1 text-app-text">Bienvenue.</h2>
       <p className="text-body text-app-text-secondary">
-        Connectez-vous à votre espace de soutenance.
+        Connectez-vous avec les identifiants fournis par votre établissement.
       </p>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-6 w-full">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 p-3 rounded-field bg-decision-ajourne-bg text-decision-ajourne-text text-caption"
+          >
+            <AlertCircle size={18} className="shrink-0 mt-0.5" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
         <Input
           id="email"
           label="Adresse e-mail"
@@ -44,6 +70,7 @@ export function ConnexionPage() {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.currentTarget.value)}
+          placeholder="prenom.nom@univ-demo.dz"
           icon={<Mail size={20} />}
         />
 
@@ -68,56 +95,36 @@ export function ConnexionPage() {
           }
         />
 
-        <Link to="/mot-de-passe-oublie" className="text-label text-app-link">
-          Mot de passe oublié →
-        </Link>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <Link to="/mot-de-passe-oublie" className="text-label text-app-link">
+            Mot de passe oublié →
+          </Link>
+          <Link
+            to="/agenda"
+            className="inline-flex items-center gap-1.5 text-caption text-app-text-secondary hover:text-app-text"
+          >
+            <Calendar size={15} />
+            Agenda public
+          </Link>
+        </div>
 
-        {/* Role selector */}
-        <fieldset className="flex flex-col gap-2 border-0 p-0 m-0">
-          <legend className="text-label text-app-text">Se connecter en tant que</legend>
-          <div className="flex flex-col gap-2 p-3 bg-app-nested rounded-field mt-2">
-            {roles.map((role) => (
-              <label
-                key={role.label}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-field cursor-pointer transition-colors ${
-                  selectedRole === role.label ? 'bg-app-surface' : 'hover:bg-app-surface/50'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="role"
-                  value={role.label}
-                  checked={selectedRole === role.label}
-                  onChange={() => setSelectedRole(role.label)}
-                  className="sr-only"
-                />
-                <span
-                  className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                    selectedRole === role.label
-                      ? 'border-app-action'
-                      : 'border-app-border'
-                  }`}
-                >
-                  {selectedRole === role.label && (
-                    <span className="w-2 h-2 rounded-full bg-app-action" />
-                  )}
-                </span>
-                <span className="text-caption text-app-text">{role.label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        <Button type="submit" icon={<LogIn size={20} />}>
-          Se connecter
+        <Button type="submit" disabled={submitting} icon={<LogIn size={20} />}>
+          {submitting ? 'Connexion…' : 'Se connecter'}
         </Button>
       </form>
 
       <hr className="w-full border-0 h-px bg-app-border" />
-      <p className="text-caption text-app-text-secondary">
-        Besoin d&apos;aide ? support@univ-demo.dz · Vos identifiants sont fournis par votre établissement.
-      </p>
+      <div className="flex flex-col gap-2 w-full">
+        <p className="text-caption text-app-text-secondary">
+          Vous n&apos;avez pas encore de compte ?{' '}
+          <Link to="/demande-compte" className="text-app-link font-medium">
+            Demander un compte →
+          </Link>
+        </p>
+        <p className="text-tiny text-app-text-secondary">
+          L&apos;administrateur validera votre demande et vous transmettra vos accès.
+        </p>
+      </div>
     </AuthLayout>
   );
 }
-

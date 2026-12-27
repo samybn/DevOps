@@ -1,86 +1,84 @@
 import { getAllSalles, getSalleById, createSalle, updateSalle, deleteSalle } from "../services/salleService.js";
+import { idParamSchema, createSalleSchema, updateSalleSchema } from '../validators/salleSchema.js';
 
-
-const CHAMPS_AUTORISE = ['numero', 'bloc', 'localisation', 'capacite', 'visioconference', 'equipements', 'est_active'];
-
-
-function filtrerChamps(body = {}) {
-    return Object.fromEntries(
-        Object.entries(body).filter(([champ]) => CHAMPS_AUTORISE.includes(champ))
-    );
-}
 
 
 const SalleController = {
+
+
     getAll: async (req, res) => {
-        const { data, error } = await getAllSalles();
+        const { data, error } = await getAllSalles()
         if (error) {
             throw error;
         }
 
-        res.status(200).json(data);
+        res.status(200).json(data)
     },
 
-    getById: async (req,res) => {
-        const {id} = req.params
-        const { data, error } = await getSalleById(id);
+
+
+
+    getById: async (req, res) => {
+        const { id } = valider(idParamSchema, req.params)
+        const { data, error } = await getSalleById(id)
+
         if (error) {
-            throw error;
+            throw error
         }
         if (!data) {
-            return res.status(404).json({ error: 'Salle introuvable' });
+            return res.status(404).json({message : "Salle not found"})
         }
 
-        res.status(200).json(data);
+        res.json(data)
     },
 
-    create: async (req,res) => {
-        const salle = filtrerChamps(req.body);
 
-        if (salle.numero === undefined || !salle.bloc || !salle.localisation) {
-            return res.status(400).json({ error: 'Les champs numero, bloc et localisation sont obligatoires' });
+
+    create: async (req, res) => {
+        const salle = valider(createSalleSchema, req.body)
+        const { data, error } = await createSalle(salle)
+
+        if (error) {
+            throw error
         }
-
-        const { data, error } = await createSalle(salle);
-        if (error){
-            throw error;
-        } 
-
         res.status(201).json(data);
     },
 
-    update: async (req,res)=> {
-        const changements = filtrerChamps(req.body);
 
-        if (Object.keys(changements).length === 0) {
-            return res.status(400).json({ error: 'Aucun champ à modifier' });
-        }
 
-        const { data, error } = await updateSalle(req.params.id, changements);
+    update: async (req, res) => {
+        const { id } = valider(idParamSchema, req.params)
+        const changements = valider(updateSalleSchema, req.body)
+
+        const { data, error } = await updateSalle(id, changements)
+
         if (error){
-            throw error;
-        } 
-        if (!data){
-            return res.status(404).json({ error: 'Salle introuvable' })
-        } 
-
+            throw error
+        }
+        if (!data) {
+            return res.status(404).json({ message: "Salle not found" })
+        }
+   
         res.json(data);
     },
 
-    delete: async (req,res) => {
-        const { data, error } = await deleteSalle(req.params.id);
+
+
+    delete: async (req, res) => {
+        const { id } = valider(idParamSchema, req.params)
+        const { data, error } = await deleteSalle(id)
 
         // 23503 code erreur foreign key
         if (error?.code === '23503') {
-            return res.status(409).json({ error: 'Salle utilisée par une soutenance' });
+            return res.status(409).json({ error: 'Salle utilisée par une soutenance' })
         }
         if (error){
-            throw error;
+            throw error
         } 
         if (!data) {
-            return res.status(404).json({ error: 'Salle introuvable' });
+            return res.status(404).json({ message: "Salle not found" })
         }
-
+        
         res.sendStatus(204);
     }
 }

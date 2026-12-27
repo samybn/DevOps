@@ -8,6 +8,8 @@ const CHAMPS_AUTORISE = [
     "password_hash"
 ]
 
+//samy il faut kan dayi g create + update on verifie les champs nni mala ils sont correctes
+
 const UserController = {
     getAll : async (req,res) => {
         const {data ,error} = await getAllUsers()
@@ -36,7 +38,20 @@ const UserController = {
 
     create: async (req, res) => {
         const user = req.body
-        user['password_hash'] = hash(user['password_hash'])
+
+        if (Object.keys(user).length === 0) {
+            return res.status(400).json({ error: 'Aucun champ valide fourni' })
+        }
+
+        for (const champ of CHAMPS_AUTORISE) {
+            if (Object.prototype.hasOwnProperty.call(body, champ)) {
+                user[champ] = body[champ]
+            }
+        }
+        if (user.password_hash != null) {
+            user.password_hash = hash(user.password_hash)
+        }
+        
         
         const { data, error } = await createUser(user)
 
@@ -53,11 +68,14 @@ const UserController = {
     update: async (req, res) => {
         const changements = req.body
 
-        if(CHAMPS_AUTORISE.includes(Object.keys(changements)[0]) == false){
+        if(!CHAMPS_AUTORISE.includes(Object.keys(changements)[0])){
             return res.status(403).json({ error: 'champs non autorise' });
         }
 
-        changements['password_hash'] = hash(changements['password_hash'])
+        if(changements["password_hash"]){
+            changements['password_hash'] = hash(changements['password_hash'])
+        }
+        
         const { data, error } = await updateUser(req.params.id, changements)
 
         if (error) {

@@ -1,7 +1,10 @@
-﻿
 import dotenv from 'dotenv';
 import express from 'express';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import authRoutes from './modules/auth/routes.js';
+import notificationsRoutes from './modules/notifications/routes.js';
+import profilRoutes from './modules/profil/routes.js';
 
 dotenv.config({
     path: new URL('../../.env', import.meta.url),
@@ -12,6 +15,7 @@ export const app = express();
 app.disable('x-powered-by');
 
 app.use(helmet());
+app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));
 
 app.get(['/', '/health'], (req, res) => {
@@ -22,6 +26,11 @@ app.get(['/', '/health'], (req, res) => {
         uptime: process.uptime(),
     });
 });
+
+// Routes API métier
+app.use('/api/auth', authRoutes);
+app.use('/api/notifications', notificationsRoutes);
+app.use('/api/profil', profilRoutes);
 
 app.use((req, res) => {
     return res.status(404).json({

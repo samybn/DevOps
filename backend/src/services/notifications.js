@@ -104,3 +104,16 @@ export async function creerNotificationsPourPlusieurs(
 
     return data || [];
 }
+
+/**
+ * Variante non bloquante : une notification en échec ne doit jamais annuler
+ * l'action métier déjà enregistrée (validation, avis, soumission...).
+ */
+export async function notifierSansBloquer(userIds, contenu, supabaseClient) {
+    try {
+        return await creerNotificationsPourPlusieurs(userIds, contenu, supabaseClient);
+    } catch (err) {
+        console.warn('Notification ignorée :', err.message);
+        return [];
+    }
+}

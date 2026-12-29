@@ -1,284 +1,253 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Card } from '@/components/ui/Card';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { CriteresJury, type Evaluation } from '@/components/ui/CriteresJury';
+import { Alert, Loading } from '@/components/ui/Feedback';
+import { ListeMembres, QUALITE_LABELS, estEncadrant, type Membre } from '@/components/ui/ListeMembres';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Plus, Trash2, ShieldCheck, Users } from 'lucide-react';
+import { useApi } from '@/hooks/useApi';
+import { apiFetch } from '@/lib/api';
+import { JURY_BADGES, JURY_LABELS, type JuryStatut, type ProfilResume } from '@/lib/these';
 
-interface Membre {
-  id: string;
-  nom: string;
-  grade: 'Professeur' | 'MCA' | 'MCB' | 'Autre';
-  hdr: boolean;
-  role: 'Président' | 'Rapporteur' | 'Examinateur' | 'Directeur de thèse';
-  etablissement: string;
-  estExterne: boolean;
+interface Composition {
+  these: { id: string; numero_dossier: string; titre: string; doctorant: string | null };
+  membres: Membre[];
+  candidats: ProfilResume[];
+  grades: string[];
+  evaluation: Evaluation;
+  validation: { statut: JuryStatut; motif: string | null } | null;
+  modifiable: boolean;
 }
 
-const initialMembres: Membre[] = [
-  {
-    id: '1',
-    nom: 'Pr. Omar Bouzid',
-    grade: 'Professeur',
-    hdr: true,
-    role: 'Président',
-    etablissement: 'Université de Démonstration',
-    estExterne: false,
-  },
-  {
-    id: '2',
-    nom: 'Pr. Fatima Zohra Mansouri',
-    grade: 'Professeur',
-    hdr: true,
-    role: 'Rapporteur',
-    etablissement: 'Université d’Alger 1',
-    estExterne: true,
-  },
-  {
-    id: '3',
-    nom: 'Dr. Salim Rahmani',
-    grade: 'MCA',
-    hdr: true,
-    role: 'Rapporteur',
-    etablissement: 'Université de Constantine 2',
-    estExterne: true,
-  },
-  {
-    id: '4',
-    nom: 'Pr. Karim Haddad',
-    grade: 'Professeur',
-    hdr: true,
-    role: 'Directeur de thèse',
-    etablissement: 'Université de Démonstration',
-    estExterne: false,
-  },
-  {
-    id: '5',
-    nom: 'Dr. Meriem Cherif',
-    grade: 'MCA',
-    hdr: false,
-    role: 'Examinateur',
-    etablissement: 'Université de Démonstration',
-    estExterne: false,
-  },
-];
+const externeVide = { nom_complet: '', email: '', grade: 'Professeur', hdr: false, etablissement: '' };
+const champ = 'w-full p-2.5 rounded-field border border-app-border bg-app-surface text-body-sm';
 
 export function DirecteurJury() {
   const { id } = useParams();
-  const [membres, setMembres] = useState<Membre[]>(initialMembres);
+  const base = `/api/direction/theses/${id}/jury`;
+  const { data, error, loading, reload } = useApi<Composition>(base);
 
-  // Live evaluation based on provisional Algerian regulations (prompt section 8)
-  const totalMembres = membres.length;
-  const president = membres.find((m) => m.role === 'Président');
-  const rapporteurs = membres.filter((m) => m.role === 'Rapporteur');
-  const rapporteursHdr = rapporteurs.filter((m) => m.hdr);
-  const externes = membres.filter((m) => m.estExterne);
-  const proportionExterne = totalMembres > 0 ? (externes.length / totalMembres) * 100 : 0;
+  const [membres, setMembres] = useState<Membre[]>([]);
+  const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [mode, setMode] = useState<'interne' | 'externe'>('interne');
+  const [qualite, setQualite] = useState('EXAMINATEUR');
+  const [candidatId, setCandidatId] = useState('');
+  const [externe, setExterne] = useState(externeVide);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const regleTaille = totalMembres >= 4 && totalMembres <= 8;
-  const reglePresident = !!president && president.grade === 'Professeur';
-  const regleRapporteurs = rapporteurs.length === 2 && rapporteursHdr.length === 2;
-  const regleExternes = proportionExterne >= 40; // minimum required
+  useEffect(() => {
+    if (!data) return;
+    setMembres(data.membres);
+    setEvaluation(data.evaluation);
+    setDirty(false);
+  }, [data]);
 
-  const juryConforme = regleTaille && reglePresident && regleRapporteurs && regleExternes;
+  const saisie = (liste: Membre[]) => ({ membres: liste.filter((m) => !estEncadrant(m)) });
 
-  const handleRemoveMembre = (membreId: string) => {
-    setMembres(membres.filter((m) => m.id !== membreId));
+  const modifier = async (liste: Membre[]) => {
+    setMembres(liste);
+    setDirty(true);
+    setMessage(null);
+    try {
+      setEvaluation(
+        await apiFetch<Evaluation>(`${base}/evaluer`, {
+          method: 'POST',
+          body: JSON.stringify(saisie(liste)),
+        })
+      );
+    } catch (err) {
+      setMessage({ type: 'error', text: (err as Error).message });
+    }
   };
 
-  const handleAddSampleMember = () => {
-    const newId = String(Date.now());
-    setMembres([
-      ...membres,
-      {
-        id: newId,
-        nom: 'Dr. Nouvel Expert',
-        grade: 'MCA',
-        hdr: true,
-        role: 'Examinateur',
-        etablissement: 'Université d’Oran',
-        estExterne: true,
-      },
-    ]);
+  const ajouter = () => {
+    const candidat = data?.candidats.find((c) => c.id === candidatId);
+    if (mode === 'interne' && !candidat) {
+      setMessage({ type: 'error', text: 'Choisissez un enseignant dans la liste.' });
+      return;
+    }
+    const email = externe.email.trim().toLowerCase();
+    if (
+      mode === 'externe' &&
+      (!externe.nom_complet.trim() || !/^\S+@\S+\.\S+$/.test(email) || !externe.etablissement.trim())
+    ) {
+      setMessage({ type: 'error', text: 'Nom, e-mail valide et établissement sont obligatoires.' });
+      return;
+    }
+    const nouveau: Membre = candidat && mode === 'interne'
+      ? {
+          membre_id: candidat.id,
+          nom_complet: candidat.nom_complet,
+          email: candidat.email,
+          grade: candidat.grade,
+          hdr: candidat.hdr,
+          etablissement: candidat.etablissement,
+          qualite,
+          est_externe:
+            candidat.etablissement !== membres.find((m) => m.qualite === 'DIRECTEUR')?.etablissement,
+        }
+      : {
+          ...externe,
+          email,
+          membre_id: null,
+          qualite,
+          est_externe:
+            externe.etablissement.trim() !==
+            membres.find((m) => m.qualite === 'DIRECTEUR')?.etablissement,
+        };
+    const existe = membres.some(
+      (m) =>
+        (nouveau.membre_id && m.membre_id === nouveau.membre_id) ||
+        (nouveau.email && m.email?.toLowerCase() === nouveau.email.toLowerCase())
+    );
+    if (existe) {
+      setMessage({ type: 'error', text: 'Cette personne fait déjà partie du jury.' });
+      return;
+    }
+    setCandidatId('');
+    setExterne(externeVide);
+    modifier([...membres, nouveau]);
   };
+
+  const envoyer = async (soumettre: boolean) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await apiFetch(base, { method: 'PUT', body: JSON.stringify(saisie(membres)) });
+      if (soumettre) await apiFetch(`${base}/soumettre`, { method: 'POST' });
+      setMessage({
+        type: 'success',
+        text: soumettre ? 'Jury soumis au département.' : 'Brouillon enregistré.',
+      });
+      reload();
+    } catch (err) {
+      setMessage({ type: 'error', text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const retour = (
+    <Link to={`/directeur/these/${id}`} className="flex items-center gap-2 text-caption text-app-text-secondary">
+      <ArrowLeft size={18} /> Retour au dossier de thèse
+    </Link>
+  );
+
+  if (!data) {
+    return (
+      <>
+        {retour}
+        {loading && <Loading />}
+        <Alert message={error} />
+      </>
+    );
+  }
 
   return (
     <>
-      <div className="flex items-center gap-3">
-        <Link to={`/directeur/these/${id || '1'}`} className="text-app-text-secondary hover:text-app-text">
-          <ArrowLeft size={20} />
-        </Link>
-        <span className="text-caption text-app-text-secondary">Retour au dossier de thèse</span>
-      </div>
-
-      <div className="flex items-start justify-between w-full max-sm:flex-col max-sm:gap-4">
+      {retour}
+      <div className="flex items-start justify-between w-full max-sm:flex-col gap-4">
         <div className="flex flex-col gap-2">
           <span className="text-caption text-app-text-secondary tracking-wide uppercase">
-            Proposition de jury · Candidat(e) : Amira Benali
+            {data.these.numero_dossier} · {data.these.doctorant}
           </span>
-          <h1 className="font-serif text-h1 text-app-text">Contrôle d'éligibilité du jury</h1>
-          <p className="text-body text-app-text-secondary">
-            Composez la commission de soutenance. Le moteur de règles évalue automatiquement la conformité réglementaire.
-          </p>
+          <h1 className="font-serif text-h1 text-app-text">Composition du jury</h1>
+          <p className="text-body text-app-text-secondary">{data.these.titre}</p>
         </div>
-
-        <StatusBadge
-          status={juryConforme ? 'valide' : 'propose'}
-          label={juryConforme ? 'Jury Éligible' : 'Non Conforme'}
-        />
+        {data.validation && (
+          <StatusBadge status={JURY_BADGES[data.validation.statut]} label={JURY_LABELS[data.validation.statut]} />
+        )}
       </div>
 
+      {message && <Alert type={message.type} message={message.text} />}
+      {data.validation?.statut === 'REFUSE' && (
+        <Alert type="warning" message={`Motif du refus : ${data.validation.motif}`} />
+      )}
+
       <div className="grid grid-cols-3 gap-6 max-lg:grid-cols-1">
-        {/* Members list */}
         <div className="col-span-2 flex flex-col gap-6 max-lg:col-span-1">
-          <Card className="gap-5">
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-3">
-                <Users size={22} className="text-app-action" />
-                <h2 className="text-title text-app-text">Composition proposée ({totalMembres} membres)</h2>
+          <Card className="gap-4">
+            <h2 className="text-title text-app-text">Membres ({membres.length})</h2>
+            <ListeMembres
+              membres={membres}
+              onRemove={data.modifiable ? (i) => modifier(membres.filter((_, j) => j !== i)) : undefined}
+            />
+            {data.modifiable && (
+              <div className="flex flex-wrap justify-end gap-3 w-full">
+                <Button variant="outline" disabled={busy} onClick={() => envoyer(false)}>
+                  Enregistrer le brouillon
+                </Button>
+                <Button disabled={busy || !evaluation?.conforme} onClick={() => envoyer(true)}>
+                  Soumettre au département
+                </Button>
               </div>
-              <Button variant="outline" size="sm" icon={<Plus size={14} />} onClick={handleAddSampleMember}>
-                Ajouter un membre
-              </Button>
-            </div>
-
-            <div className="flex flex-col w-full divide-y divide-app-border">
-              {membres.map((m) => (
-                <div key={m.id} className="flex items-center justify-between py-4 first:pt-0 last:pb-0 gap-4">
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-label text-app-text font-medium">{m.nom}</span>
-                      <span className="text-tiny px-2 py-0.5 rounded-pill bg-app-nested text-app-text font-medium">
-                        {m.role}
-                      </span>
-                      {m.estExterne && (
-                        <span className="text-tiny px-2 py-0.5 rounded-pill bg-status-valide-bg text-status-valide-text">
-                          Externe
-                        </span>
-                      )}
-                      {m.hdr && (
-                        <span className="text-tiny px-1.5 py-0.5 rounded-pill bg-app-nested text-app-text-secondary">
-                          HDR
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-caption text-app-text-secondary">
-                      {m.grade} · {m.etablissement}
-                    </span>
-                  </div>
-
-                  {m.role !== 'Directeur de thèse' && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveMembre(m.id)}
-                      className="text-app-text-secondary hover:text-decision-ajourne-text p-1"
-                      aria-label="Supprimer ce membre"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <hr className="w-full border-0 h-px bg-app-border" />
-
-            <div className="flex items-center justify-between w-full">
-              <span className="text-caption text-app-text-secondary">
-                Règles de composition v2.4 (Arrêté ministériel relatif à l'habilitation universitaire)
-              </span>
-              <Button
-                variant="primary"
-                disabled={!juryConforme}
-                className={!juryConforme ? 'opacity-50 cursor-not-allowed' : ''}
-              >
-                Soumettre pour validation au département
-              </Button>
-            </div>
+            )}
+            {dirty && <p className="text-tiny text-app-text-secondary">Modifications non enregistrées.</p>}
           </Card>
+
+          {data.modifiable && (
+            <Card className="gap-4">
+              <h2 className="text-title text-app-text">Ajouter un membre</h2>
+              <div className="flex gap-2">
+                <Button size="sm" variant={mode === 'interne' ? 'primary' : 'outline'} onClick={() => setMode('interne')}>
+                  Enseignant inscrit
+                </Button>
+                <Button size="sm" variant={mode === 'externe' ? 'primary' : 'outline'} onClick={() => setMode('externe')}>
+                  Saisie manuelle (externe)
+                </Button>
+              </div>
+
+              {mode === 'interne' ? (
+                <select aria-label="Enseignant" value={candidatId} onChange={(e) => setCandidatId(e.target.value)} className={champ}>
+                  <option value="">Choisir un enseignant…</option>
+                  {data.candidats.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nom_complet} · {c.grade || 'grade ?'} · {c.etablissement}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 w-full max-sm:grid-cols-1">
+                  <input aria-label="Nom complet" placeholder="Nom complet" className={champ} value={externe.nom_complet} onChange={(e) => setExterne({ ...externe, nom_complet: e.target.value })} />
+                  <input aria-label="E-mail" type="email" placeholder="E-mail" className={champ} value={externe.email} onChange={(e) => setExterne({ ...externe, email: e.target.value })} />
+                  <input aria-label="Établissement" placeholder="Établissement" className={champ} value={externe.etablissement} onChange={(e) => setExterne({ ...externe, etablissement: e.target.value })} />
+                  <select aria-label="Grade" className={champ} value={externe.grade} onChange={(e) => setExterne({ ...externe, grade: e.target.value })}>
+                    {data.grades.map((g) => (
+                      <option key={g}>{g}</option>
+                    ))}
+                  </select>
+                  <label className="flex items-center gap-2 text-body-sm">
+                    <input type="checkbox" checked={externe.hdr} onChange={(e) => setExterne({ ...externe, hdr: e.target.checked })} />
+                    Titulaire de l'HDR
+                  </label>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3 w-full">
+                <select aria-label="Qualité" value={qualite} onChange={(e) => setQualite(e.target.value)} className={`${champ} max-w-xs`}>
+                  {['PRESIDENT', 'RAPPORTEUR', 'EXAMINATEUR'].map((q) => (
+                    <option key={q} value={q}>
+                      {QUALITE_LABELS[q]}
+                    </option>
+                  ))}
+                </select>
+                <Button variant="outline" size="sm" icon={<Plus size={14} />} onClick={ajouter}>
+                  Ajouter
+                </Button>
+              </div>
+            </Card>
+          )}
         </div>
 
-        {/* Live Eligibility Panel */}
         <div className="flex flex-col gap-6">
-          <Card className="gap-4">
-            <div className="flex items-center gap-2 text-title text-app-text">
-              <ShieldCheck size={20} className="text-app-action" />
-              <span>Contrôle d'éligibilité</span>
-            </div>
-
-            <p className="text-caption text-app-text-secondary">
-              Évaluation en direct des critères obligatoires pour soumission.
-            </p>
-
-            <div className="flex flex-col gap-3 w-full">
-              {/* Règle 1 : Nombre total */}
-              <div className="flex items-start gap-3 p-3 bg-app-nested rounded-field">
-                {regleTaille ? (
-                  <CheckCircle2 size={18} className="text-status-soutenu-text shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle size={18} className="text-decision-ajourne-text shrink-0 mt-0.5" />
-                )}
-                <div className="flex flex-col">
-                  <span className="text-caption font-medium text-app-text">Effectif du jury (4 à 8 membres)</span>
-                  <span className="text-tiny text-app-text-secondary">
-                    Constaté : {totalMembres} membres
-                  </span>
-                </div>
-              </div>
-
-              {/* Règle 2 : Président de grade Professeur */}
-              <div className="flex items-start gap-3 p-3 bg-app-nested rounded-field">
-                {reglePresident ? (
-                  <CheckCircle2 size={18} className="text-status-soutenu-text shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle size={18} className="text-decision-ajourne-text shrink-0 mt-0.5" />
-                )}
-                <div className="flex flex-col">
-                  <span className="text-caption font-medium text-app-text">Président de grade Professeur</span>
-                  <span className="text-tiny text-app-text-secondary">
-                    {president ? `${president.nom} (${president.grade})` : 'Aucun président désigné'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Règle 3 : Deux rapporteurs avec HDR */}
-              <div className="flex items-start gap-3 p-3 bg-app-nested rounded-field">
-                {regleRapporteurs ? (
-                  <CheckCircle2 size={18} className="text-status-soutenu-text shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle size={18} className="text-decision-ajourne-text shrink-0 mt-0.5" />
-                )}
-                <div className="flex flex-col">
-                  <span className="text-caption font-medium text-app-text">Exactement 2 rapporteurs titulaires de l'HDR</span>
-                  <span className="text-tiny text-app-text-secondary">
-                    Constaté : {rapporteurs.length} rapporteur(s) dont {rapporteursHdr.length} HDR
-                  </span>
-                </div>
-              </div>
-
-              {/* Règle 4 : Membres externes */}
-              <div className="flex items-start gap-3 p-3 bg-app-nested rounded-field">
-                {regleExternes ? (
-                  <CheckCircle2 size={18} className="text-status-soutenu-text shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle size={18} className="text-decision-ajourne-text shrink-0 mt-0.5" />
-                )}
-                <div className="flex flex-col">
-                  <span className="text-caption font-medium text-app-text">Part minimale de membres externes (≥ 40%)</span>
-                  <span className="text-tiny text-app-text-secondary">
-                    Constaté : {externes.length}/{totalMembres} ({Math.round(proportionExterne)}%)
-                  </span>
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          <Card peach className="gap-3">
-            <span className="text-caption font-semibold tracking-wide uppercase text-peach-text">
-              Note réglementaire
-            </span>
+          {evaluation && <CriteresJury evaluation={evaluation} />}
+          <Card peach className="gap-2">
             <p className="text-body-sm text-peach-text">
-              Le directeur de thèse participe aux délibérations mais ne peut pas assurer la présidence du jury ni être rapporteur du travail qu'il a dirigé.
+              La soumission exige les prérequis validés, votre avis et un jury conforme.
             </p>
           </Card>
         </div>
@@ -286,4 +255,3 @@ export function DirecteurJury() {
     </>
   );
 }
-

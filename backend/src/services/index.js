@@ -3,11 +3,13 @@ export {
     getRegleJuryActive,
     evaluerCompositionJury,
     verifierCompositionJuryActive,
+    validerParametresRegle,
 } from './reglesJury.js';
 export {
     TYPES_NOTIFICATION,
     creerNotification,
     creerNotificationsPourPlusieurs,
+    notifierSansBloquer,
 } from './notifications.js';
 export { getClientIp, enregistrerAudit } from './audit.js';
 export {

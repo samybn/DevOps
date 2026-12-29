@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { TABLES, BUCKETS } from '../../config/schema.js';
 import { getSupabaseClient } from '../../config/supabase.js';
 import { creerUrlSignee, uploaderFichier } from '../../services/storage.js';

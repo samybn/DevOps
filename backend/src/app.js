@@ -3,6 +3,8 @@ import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import authRoutes from './modules/auth/routes.js';
+import publicRoutes from './modules/public/routes.js';
+import doctorantRoutes from './modules/doctorant/routes.js';
 import notificationsRoutes from './modules/notifications/routes.js';
 import profilRoutes from './modules/profil/routes.js';
 import adminUtilisateursRoutes from './modules/admin/utilisateurs/routes.js';
@@ -32,7 +34,9 @@ app.get(['/', '/health'], (req, res) => {
 });
 
 // Routes API métier
+app.use('/api/public', publicRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/doctorant', doctorantRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/profil', profilRoutes);
 app.use('/api/admin/utilisateurs', adminUtilisateursRoutes);

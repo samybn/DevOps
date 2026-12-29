@@ -36,7 +36,7 @@ export function getEmailProvider() {
  * Aucune dépendance npm supplémentaire requise : compatible Node 22+.
  */
 export async function envoyerEmail(
-    { to, subject, html = '', text = '', from = null, replyTo = null },
+    { to, subject, html = '', text = '', from = null, replyTo = null, attachments = [] },
     options = {}
 ) {
     const destinataires = normaliserDestinataires(to);
@@ -85,6 +85,7 @@ export async function envoyerEmail(
             ...(html ? { html } : {}),
             ...(text ? { text } : {}),
             ...(replyTo ? { reply_to: replyTo } : {}),
+            ...(attachments.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content })) } : {}),
         };
 
         const response = await fetchFn('https://api.resend.com/emails', {

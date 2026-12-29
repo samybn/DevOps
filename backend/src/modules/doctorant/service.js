@@ -124,7 +124,10 @@ export function peutDeposerManuscrit(these, soutenance = null) {
 
 function buildTimeline(these) {
     if (!these) return [];
-    const currentIdx = STATUTS_ORDRE.indexOf(these.statut);
+    // Un jury rejeté ramène le dossier à l'étape « Proposé »
+    const currentIdx = STATUTS_ORDRE.indexOf(
+        these.statut === 'REJETE' ? 'PROPOSE' : these.statut
+    );
     return STATUTS_ORDRE.map((code, idx) => ({
         step: String(idx + 1).padStart(2, '0'),
         code,

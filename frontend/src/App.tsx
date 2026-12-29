@@ -35,6 +35,7 @@ import { AdminSalles } from './pages/admin/AdminSalles';
 import { AdminSupervision } from './pages/admin/AdminSupervision';
 import { AdminStatistiques } from './pages/admin/AdminStatistiques';
 import { AgendaPublic } from './pages/public/AgendaPublic';
+import { VerificationAttestation } from './pages/public/VerificationAttestation';
 import { ProfilPage } from './pages/auth/ProfilPage';
 
 function HomeRedirect() {
@@ -66,6 +67,8 @@ export function App() {
 
       {/* Public */}
       <Route path="/agenda" element={<AgendaPublic />} />
+      <Route path="/verification" element={<VerificationAttestation />} />
+      <Route path="/verification/:code" element={<VerificationAttestation />} />
 
       {/* Profil accessible à tous les rôles authentifiés (avec la sidebar du rôle connecté) */}
       <Route element={<ProtectedRoute />}>

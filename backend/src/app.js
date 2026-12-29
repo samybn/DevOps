@@ -9,6 +9,9 @@ import notificationsRoutes from './modules/notifications/routes.js';
 import profilRoutes from './modules/profil/routes.js';
 import adminUtilisateursRoutes from './modules/admin/utilisateurs/routes.js';
 import directionRoutes from './modules/direction/routes.js';
+import juryRoutes from './modules/jury/routes.js';
+import convocationsRoutes from './modules/convocations/routes.js';
+import supervisionRoutes from './modules/supervision/routes.js';
 
 dotenv.config({
     path: new URL('../../.env', import.meta.url),
@@ -39,6 +42,9 @@ app.use('/api/direction', directionRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/profil', profilRoutes);
 app.use('/api/admin/utilisateurs', adminUtilisateursRoutes);
+app.use('/api/jury', juryRoutes);
+app.use('/api/scolarite/convocations', convocationsRoutes);
+app.use('/api/admin/supervision', supervisionRoutes);
 
 app.use((req, res) => {
     return res.status(404).json({

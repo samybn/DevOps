@@ -8,6 +8,7 @@ import doctorantRoutes from './modules/doctorant/routes.js';
 import notificationsRoutes from './modules/notifications/routes.js';
 import profilRoutes from './modules/profil/routes.js';
 import adminUtilisateursRoutes from './modules/admin/utilisateurs/routes.js';
+import directionRoutes from './modules/direction/routes.js';
 import juryRoutes from './modules/jury/routes.js';
 import convocationsRoutes from './modules/convocations/routes.js';
 import supervisionRoutes from './modules/supervision/routes.js';
@@ -37,6 +38,7 @@ app.get(['/', '/health'], (req, res) => {
 app.use('/api/public', publicRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/doctorant', doctorantRoutes);
+app.use('/api/direction', directionRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/profil', profilRoutes);
 app.use('/api/admin/utilisateurs', adminUtilisateursRoutes);

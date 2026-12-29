@@ -133,3 +133,19 @@ export function getUserInitials(user: Pick<AuthUser, 'prenom' | 'nom'> | null): 
   const n = user.nom?.trim()?.[0] || '';
   return `${p}${n}`.toUpperCase() || '?';
 }
+
+/** Télécharge un fichier protégé (cookie de session) et l'enregistre sur le poste. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const response = await fetch(path, { credentials: 'include' });
+  if (!response.ok) {
+    if (response.status === 401) unauthorizedHandler?.();
+    const data = await response.json().catch(() => null);
+    throw new ApiError(response.status, data?.error || `Erreur serveur (${response.status}).`);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}

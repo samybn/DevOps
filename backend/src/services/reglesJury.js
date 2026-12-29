@@ -30,7 +30,53 @@ function estGradeProfesseur(grade) {
 function identifiantMembre(membre) {
     if (membre.membre_id) return `id:${String(membre.membre_id).trim()}`;
     if (membre.email) return `email:${String(membre.email).trim().toLowerCase()}`;
-    return null;
+    // Membre externe saisi sans compte ni e-mail : on compare le nom complet
+    const nom = String(membre.nom_complet || '').trim().toLowerCase();
+    return nom ? `nom:${nom.replace(/\s+/g, ' ')}` : null;
+}
+
+/**
+ * Contrôle la cohérence des paramètres d'une version de règles avant enregistrement.
+ * Retourne la liste des erreurs (vide si les paramètres sont valides).
+ */
+export function validerParametresRegle(regle = {}) {
+    const erreurs = [];
+    const entier = (cle, libelle, min, max) => {
+        const valeur = regle[cle];
+        if (!Number.isInteger(valeur) || valeur < min || valeur > max) {
+            erreurs.push(`${libelle} : un entier entre ${min} et ${max} est requis.`);
+        }
+    };
+
+    entier('min_membres', 'Taille minimale du jury', 3, 20);
+    entier('max_membres', 'Taille maximale du jury', 1, 20);
+    entier('nb_rapporteurs', 'Nombre de rapporteurs', 1, 10);
+    entier('delai_rapports_jours', 'Délai de remise des rapports (jours)', 1, 365);
+
+    const part = regle.part_min_externe;
+    if (typeof part !== 'number' || !Number.isFinite(part) || part < 0 || part > 100) {
+        erreurs.push('Part minimale de membres externes : un nombre entre 0 et 100 est requis.');
+    }
+
+    for (const cle of [
+        'president_doit_etre_professeur',
+        'hdr_obligatoire_rapporteurs',
+        'equilibre_genre',
+    ]) {
+        if (typeof regle[cle] !== 'boolean') {
+            erreurs.push(`Le paramètre ${cle} doit être un booléen.`);
+        }
+    }
+
+    if (regle.min_membres > regle.max_membres) {
+        erreurs.push('La taille minimale ne peut pas dépasser la taille maximale.');
+    }
+    // Un président + les rapporteurs doivent tenir dans le jury
+    if (regle.nb_rapporteurs + 1 > regle.max_membres) {
+        erreurs.push('La taille maximale doit permettre un président et tous les rapporteurs.');
+    }
+
+    return erreurs;
 }
 
 /**
@@ -45,6 +91,7 @@ export async function getRegleJuryActive(supabaseClient) {
         .select('*')
         .eq('est_active', true)
         .order('promulguee_le', { ascending: false })
+        .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
 

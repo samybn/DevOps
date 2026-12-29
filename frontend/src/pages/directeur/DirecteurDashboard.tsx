@@ -1,138 +1,179 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Users, Calendar, FileText, Clock, ArrowRight, Plus, Search } from 'lucide-react';
-import { Card } from '@/components/ui/Card';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { CheckCircle2, ClipboardList, Clock, Search, Users, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Alert, Loading } from '@/components/ui/Feedback';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useAuth } from '@/context/AuthContext';
+import { useApi } from '@/hooks/useApi';
+import {
+  AVIS_LABELS,
+  JURY_BADGES,
+  JURY_LABELS,
+  STATUT_LABELS,
+  badgeStatut,
+  formatDate,
+  type JuryStatut,
+  type TheseStatut,
+} from '@/lib/these';
 
-interface DoctorantItem {
+interface Doctorant {
   id: string;
-  nom: string;
-  sujet: string;
-  annee: string;
-  statut: 'propose' | 'valide' | 'convoque' | 'soutenu' | 'clos';
-  statutLabel: string;
-  avancement: string;
+  numero_dossier: string;
+  titre: string;
+  statut: TheseStatut;
+  annee_inscription: number | string | null;
+  doctorant: string;
+  avis: string | null;
+  jury_statut: JuryStatut | null;
+  jury_motif: string | null;
+  manuscrit_version: string | null;
+  co_direction: boolean;
 }
 
-const doctorantsList: DoctorantItem[] = [
-  {
-    id: '1',
-    nom: 'Amira Benali',
-    sujet: 'Optimisation des réseaux de capteurs pour la surveillance environnementale',
-    annee: '3e année',
-    statut: 'valide',
-    statutLabel: 'Jury validé',
-    avancement: '90%',
-  },
-  {
-    id: '2',
-    nom: 'Yacine Meziane',
-    sujet: 'Apprentissage profond pour le diagnostic des maladies rétiniennes',
-    annee: '3e année',
-    statut: 'convoque',
-    statutLabel: 'Convoqué (24 nov.)',
-    avancement: '95%',
-  },
-  {
-    id: '3',
-    nom: 'Inès Boudiaf',
-    sujet: 'Valorisation des ressources hydriques en milieu semi-aride',
-    annee: '4e année',
-    statut: 'propose',
-    statutLabel: 'Jury en révision',
-    avancement: '80%',
-  },
-  {
-    id: '4',
-    nom: 'Tarek Belhadj',
-    sujet: 'Architectures neuromorphiques pour le traitement du signal radar',
-    annee: '2e année',
-    statut: 'propose',
-    statutLabel: 'Recherche en cours',
-    avancement: '50%',
-  },
-];
+interface TableauDeBord {
+  compteurs: {
+    total: number;
+    avisAEmettre: number;
+    jurysEnAttente: number;
+    jurysRefuses: number;
+    jurysValides: number;
+  };
+  doctorants: Doctorant[];
+  activite: { these_id: string; date: string; titre: string; description: string }[];
+}
 
 export function DirecteurDashboard() {
+  const { user } = useAuth();
   const [search, setSearch] = useState('');
-
-  const filtered = doctorantsList.filter((d) =>
-    `${d.nom} ${d.sujet}`.toLowerCase().includes(search.toLowerCase())
+  const [statut, setStatut] = useState('');
+  const query = new URLSearchParams({ q: search, statut });
+  const {
+    data: reponse,
+    error,
+    loading,
+  } = useApi<TableauDeBord>(`/api/direction/doctorants?${query}`);
+  // Une réponse incomplète doit afficher un message, jamais une page vide.
+  const complete = Boolean(
+    reponse?.compteurs && Array.isArray(reponse.doctorants) && Array.isArray(reponse.activite)
   );
+  const data = complete ? reponse : null;
+  const anomalie =
+    reponse && !complete
+      ? `Réponse inattendue du serveur (champs reçus : ${Object.keys(reponse).join(', ') || 'aucun'}). Vérifiez que le backend lancé est bien celui de ce projet.`
+      : null;
+
+  const stats = data
+    ? [
+        { label: 'Doctorants suivis', value: data.compteurs.total, icon: <Users size={20} /> },
+        { label: 'Avis à émettre', value: data.compteurs.avisAEmettre, icon: <ClipboardList size={20} /> },
+        { label: 'Jurys en attente', value: data.compteurs.jurysEnAttente, icon: <Clock size={20} /> },
+        { label: 'Jurys validés', value: data.compteurs.jurysValides, icon: <CheckCircle2 size={20} /> },
+      ]
+    : [];
 
   return (
     <>
-      {/* Title */}
-      <div className="flex items-start justify-between w-full max-sm:flex-col max-sm:gap-4">
-        <div className="flex flex-col gap-2">
-          <span className="text-caption text-app-text-secondary tracking-wide uppercase">
-            Espace Directeur de thèse
-          </span>
-          <h1 className="font-serif text-h1 text-app-text">Bonjour, Pr. Karim Haddad</h1>
-          <p className="text-body text-app-text-secondary">
-            Supervision académique de vos doctorants et suivi des jurys de soutenance.
-          </p>
-        </div>
+      <div className="flex flex-col gap-2">
+        <span className="text-caption text-app-text-secondary tracking-wide uppercase">
+          Espace Directeur de thèse
+        </span>
+        <h1 className="font-serif text-h1 text-app-text">
+          Bonjour, {user?.prenom} {user?.nom}
+        </h1>
+        <p className="text-body text-app-text-secondary">
+          Suivi de vos doctorants et des jurys de soutenance.
+        </p>
       </div>
 
-      {/* Stats cards */}
+      <Alert message={error || anomalie} />
+      {data && data.compteurs.jurysRefuses > 0 && (
+        <Alert
+          type="warning"
+          message={`${data.compteurs.jurysRefuses} proposition(s) de jury refusée(s) à réviser.`}
+        />
+      )}
+
       <div className="grid grid-cols-4 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
-        {[
-          { label: 'Doctorants suivis', value: '4', detail: '2 soutenances ce semestre', icon: <Users size={20} /> },
-          { label: 'Jurys à instruire', value: '1', detail: '1 dossier en attente', icon: <FileText size={20} /> },
-          { label: 'Séances prévues', value: '2', detail: 'Novembre 2026', icon: <Calendar size={20} /> },
-          { label: 'Taux de conformité', value: '100%', detail: 'Règles ministérielles', icon: <Clock size={20} /> },
-        ].map((s) => (
+        {stats.map((s) => (
           <Card key={s.label} className="p-5 gap-3">
             <div className="flex items-center justify-between w-full text-app-text-secondary">
               <span className="text-caption">{s.label}</span>
               <span className="text-app-action">{s.icon}</span>
             </div>
-            <div className="flex items-baseline justify-between w-full">
-              <span className="font-serif text-display text-app-text leading-none">{s.value}</span>
-              <span className="text-tiny text-status-soutenu-text font-medium">{s.detail}</span>
-            </div>
+            <span className="font-serif text-display text-app-text leading-none">{s.value}</span>
           </Card>
         ))}
       </div>
 
-      {/* Main doctorants list */}
       <div className="grid grid-cols-3 gap-6 max-lg:grid-cols-1">
-        <div className="col-span-2 flex flex-col gap-6 max-lg:col-span-1">
+        <div className="col-span-2 max-lg:col-span-1">
           <Card className="gap-5">
-            <div className="flex items-center justify-between w-full max-sm:flex-col max-sm:items-start max-sm:gap-3">
-              <h2 className="text-title text-app-text">Mes doctorants ({doctorantsList.length})</h2>
-
-              <div className="flex items-center gap-2 p-2 bg-app-nested rounded-field">
-                <Search size={16} className="text-app-text-secondary" />
-                <input
-                  type="search"
-                  placeholder="Filtrer..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="bg-transparent outline-none text-caption text-app-text placeholder:text-app-text-secondary w-32"
-                />
+            <div className="flex flex-wrap items-center justify-between w-full gap-3">
+              <h2 className="text-title text-app-text">Mes doctorants</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 p-2 bg-app-nested rounded-field">
+                  <Search size={16} className="text-app-text-secondary" />
+                  <input
+                    type="search"
+                    aria-label="Rechercher un doctorant"
+                    placeholder="Filtrer…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="bg-transparent outline-none text-caption text-app-text w-32"
+                  />
+                </label>
+                <select
+                  aria-label="Filtrer par statut"
+                  value={statut}
+                  onChange={(e) => setStatut(e.target.value)}
+                  className="p-2 rounded-field bg-app-nested text-caption text-app-text"
+                >
+                  <option value="">Tous les statuts</option>
+                  {Object.entries(STATUT_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
-            <div className="flex flex-col w-full divide-y divide-app-border">
-              {filtered.map((d) => (
-                <div key={d.id} className="flex items-center justify-between py-4 first:pt-0 last:pb-0 gap-4 max-sm:flex-col max-sm:items-start">
-                  <div className="flex flex-col gap-1 min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-label text-app-text font-medium">{d.nom}</span>
-                      <span className="text-tiny px-2 py-0.5 rounded-pill bg-app-nested text-app-text-secondary">
-                        {d.annee}
-                      </span>
-                    </div>
-                    <p className="text-caption text-app-text-secondary line-clamp-1">
-                      {d.sujet}
-                    </p>
-                  </div>
+            {loading && !data && <Loading />}
+            {data && data.doctorants.length === 0 && (
+              <p className="text-body-sm text-app-text-secondary">Aucun doctorant à afficher.</p>
+            )}
 
+            <div className="flex flex-col w-full divide-y divide-app-border">
+              {data?.doctorants.map((d) => (
+                <div
+                  key={d.id}
+                  className="flex items-center justify-between py-4 first:pt-0 last:pb-0 gap-4 max-sm:flex-col max-sm:items-start"
+                >
+                  <div className="flex flex-col gap-1 min-w-0 flex-1">
+                    <span className="text-label text-app-text font-medium">
+                      {d.doctorant}
+                      {d.co_direction && ' (co-direction)'}
+                    </span>
+                    <p className="text-caption text-app-text-secondary line-clamp-1">{d.titre}</p>
+                    <span className="text-tiny text-app-text-secondary">
+                      {d.numero_dossier}
+                      {d.annee_inscription ? ` · Inscription : année ${d.annee_inscription}` : ''} · Manuscrit : {d.manuscrit_version || 'non déposé'} · Avis :{' '}
+                      {d.avis ? AVIS_LABELS[d.avis] ?? d.avis : 'non émis'}
+                    </span>
+                    {d.jury_motif && (
+                      <span className="flex items-center gap-1 text-tiny text-decision-ajourne-text">
+                        <XCircle size={12} /> {d.jury_motif}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    <StatusBadge status={d.statut} label={d.statutLabel} />
+                    {d.jury_statut && d.statut === 'PROPOSE' ? (
+                      <StatusBadge status={JURY_BADGES[d.jury_statut]} label={JURY_LABELS[d.jury_statut]} />
+                    ) : (
+                      <StatusBadge status={badgeStatut(d.statut)} label={STATUT_LABELS[d.statut]} />
+                    )}
                     <Link to={`/directeur/these/${d.id}`}>
                       <Button variant="outline" size="sm">
                         Gérer le dossier →
@@ -145,44 +186,24 @@ export function DirecteurDashboard() {
           </Card>
         </div>
 
-        {/* Right column: Recent activity & quick links */}
-        <div className="flex flex-col gap-6">
-          <Card className="gap-4">
-            <h3 className="text-title text-app-text">Activités récentes</h3>
-            <div className="flex flex-col gap-3">
-              {[
-                { title: 'Validation du jury', desc: 'Le jury d’Amira Benali a été approuvé par le département.', time: 'Il y a 2 h' },
-                { title: 'Dépôt de manuscrit v2', desc: 'Yacine Meziane a téléversé sa version corrigée.', time: 'Hier' },
-                { title: 'Rapport favorable reçu', desc: 'Pr. Mansouri a soumis son avis d’expertise.', time: 'Il y a 3 jours' },
-              ].map((a, i) => (
-                <div key={i} className="flex flex-col gap-0.5 p-3 rounded-field bg-app-nested">
-                  <span className="text-label text-app-text">{a.title}</span>
-                  <span className="text-caption text-app-text-secondary">{a.desc}</span>
-                  <span className="text-tiny text-app-text-secondary mt-1">{a.time}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <Card peach className="gap-3">
-            <span className="text-caption font-semibold tracking-wide uppercase text-peach-text">
-              Action requise
-            </span>
-            <h4 className="font-serif text-h3 text-peach-text">
-              Proposition de jury pour Inès Boudiaf
-            </h4>
-            <p className="text-body-sm text-peach-text">
-              Le manuscrit v1 a été déposé. Vous pouvez dès à présent composer la commission de soutenance pour vérification d'éligibilité.
-            </p>
-            <Link to="/directeur/these/3/jury" className="mt-2">
-              <Button variant="outline" size="sm" className="bg-white border-peach-text/30 text-peach-text hover:bg-white/80">
-                Composer le jury →
-              </Button>
+        <Card className="gap-4 self-start">
+          <h2 className="text-title text-app-text">Activité récente</h2>
+          {data?.activite.length === 0 && (
+            <p className="text-caption text-app-text-secondary">Aucune activité.</p>
+          )}
+          {data?.activite.map((a, i) => (
+            <Link
+              key={`${a.these_id}-${i}`}
+              to={`/directeur/these/${a.these_id}`}
+              className="flex flex-col gap-0.5 p-3 w-full rounded-field bg-app-nested"
+            >
+              <span className="text-label text-app-text">{a.titre}</span>
+              <span className="text-caption text-app-text-secondary">{a.description}</span>
+              <span className="text-tiny text-app-text-secondary">{formatDate(a.date)}</span>
             </Link>
-          </Card>
-        </div>
+          ))}
+        </Card>
       </div>
     </>
   );
 }
-

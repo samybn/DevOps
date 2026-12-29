@@ -1,178 +1,233 @@
-import { useState } from 'react';
-import { Card } from '@/components/ui/Card';
+import { useEffect, useState } from 'react';
+import { History } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { StatusBadge } from '@/components/ui/StatusBadge';
-import { Scale, CheckCircle2, History, Plus } from 'lucide-react';
+import { Card } from '@/components/ui/Card';
+import { Alert, Loading } from '@/components/ui/Feedback';
+import { useApi } from '@/hooks/useApi';
+import { apiFetch } from '@/lib/api';
+import { formatDate } from '@/lib/these';
+
+interface Parametres {
+  min_membres: number;
+  max_membres: number;
+  nb_rapporteurs: number;
+  part_min_externe: number;
+  delai_rapports_jours: number;
+  president_doit_etre_professeur: boolean;
+  hdr_obligatoire_rapporteurs: boolean;
+  equilibre_genre: boolean;
+}
+
+interface Regle extends Parametres {
+  id: string | null;
+  version: string;
+  nom: string;
+  est_active?: boolean;
+  promulguee_le?: string;
+  utilisee?: boolean;
+}
+
+const NOMBRES = [
+  ['min_membres', 'Taille minimale du jury'],
+  ['max_membres', 'Taille maximale du jury'],
+  ['nb_rapporteurs', 'Nombre de rapporteurs'],
+  ['part_min_externe', 'Part minimale de membres externes (%)'],
+  ['delai_rapports_jours', 'Délai de remise des rapports (jours)'],
+] as const;
+
+const OPTIONS = [
+  ['president_doit_etre_professeur', 'Le président doit être Professeur'],
+  ['hdr_obligatoire_rapporteurs', 'Rapporteurs titulaires de l’HDR ou Professeurs'],
+  ['equilibre_genre', 'Équilibre femmes / hommes (indicatif, non contrôlé)'],
+] as const;
+
+const champ = 'p-2.5 rounded-field border border-app-border bg-app-surface text-body-sm';
 
 export function AdminReglesJury() {
-  const [minMembres, setMinMembres] = useState(4);
-  const [maxMembres, setMaxMembres] = useState(8);
-  const [nbRapporteurs, setNbRapporteurs] = useState(2);
-  const [hdrObligatoire, setHdrObligatoire] = useState(true);
-  const [partMinExterne, setPartMinExterne] = useState(40);
-  const [equilibreGenre, setEquilibreGenre] = useState(false);
+  const { data, error, loading, reload } = useApi<{ active: Regle; versions: Regle[] }>(
+    '/api/admin/regles-jury'
+  );
+  const [selected, setSelected] = useState<Regle | null>(null);
+  const [form, setForm] = useState<Regle | null>(null);
+  const [nouvelle, setNouvelle] = useState({ version: '', nom: '', activer: true });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (data) setSelected(data.active);
+  }, [data]);
+
+  useEffect(() => {
+    if (selected) {
+      setForm({ ...selected, part_min_externe: Number(selected.part_min_externe) });
+    }
+  }, [selected]);
+
+  const executer = async (action: () => Promise<unknown>, succes: string) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await action();
+      setMessage({ type: 'success', text: succes });
+      reload();
+    } catch (err) {
+      setMessage({ type: 'error', text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const parametres = () => {
+    if (!form) return {};
+    return Object.fromEntries(
+      [...NOMBRES, ...OPTIONS].map(([cle]) => [cle, form[cle]])
+    );
+  };
+
+  const modifiable = Boolean(selected?.id) && !selected?.utilisee;
 
   return (
     <>
-      <div className="flex items-start justify-between w-full max-sm:flex-col max-sm:gap-4">
+      <div className="flex items-start justify-between w-full max-sm:flex-col gap-4">
         <div className="flex flex-col gap-2">
           <span className="text-caption text-app-text-secondary tracking-wide uppercase">
             Gouvernance réglementaire
           </span>
-          <h1 className="font-serif text-h1 text-app-text">Paramétrage des règles de jury</h1>
+          <h1 className="font-serif text-h1 text-app-text">Règles du jury</h1>
           <p className="text-body text-app-text-secondary">
-            Définissez les contraintes d'éligibilité appliquées lors de la composition des commissions de soutenance.
+            Contraintes appliquées à la composition des jurys.
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
+        {data && (
           <span className="text-badge px-3 py-1 rounded-pill bg-status-valide-bg text-status-valide-text">
-            Version active : v2.4 (2026)
+            Version active : {data.active.version}
           </span>
-          <Button variant="primary" size="sm" icon={<Plus size={14} />}>
-            Publier une nouvelle version
-          </Button>
-        </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-3 gap-6 max-lg:grid-cols-1">
-        {/* Rules form */}
-        <div className="col-span-2 flex flex-col gap-6 max-lg:col-span-1">
-          <Card className="gap-6">
-            <h2 className="text-title text-app-text">Critères d'éligibilité configurables</h2>
+      <Alert message={error} />
+      {message && <Alert type={message.type} message={message.text} />}
+      {loading && !data && <Loading />}
 
-            <div className="flex flex-col gap-5 w-full text-body-sm">
-              {/* Taille jury */}
-              <div className="grid grid-cols-2 gap-4 pb-4 border-b border-app-border">
-                <div className="flex flex-col">
-                  <span className="font-medium text-app-text">Taille minimale du jury</span>
-                  <span className="text-caption text-app-text-secondary">Nombre minimal de membres votants</span>
-                </div>
-                <input
-                  type="number"
-                  value={minMembres}
-                  onChange={(e) => setMinMembres(Number(e.target.value))}
-                  className="p-2.5 rounded-field border border-app-border bg-app-surface text-app-text w-24 text-center outline-none focus:border-app-action"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 pb-4 border-b border-app-border">
-                <div className="flex flex-col">
-                  <span className="font-medium text-app-text">Taille maximale du jury</span>
-                  <span className="text-caption text-app-text-secondary">Limite haute autorisée par arrêté</span>
-                </div>
-                <input
-                  type="number"
-                  value={maxMembres}
-                  onChange={(e) => setMaxMembres(Number(e.target.value))}
-                  className="p-2.5 rounded-field border border-app-border bg-app-surface text-app-text w-24 text-center outline-none focus:border-app-action"
-                />
-              </div>
-
-              {/* Rapporteurs */}
-              <div className="grid grid-cols-2 gap-4 pb-4 border-b border-app-border">
-                <div className="flex flex-col">
-                  <span className="font-medium text-app-text">Nombre de rapporteurs exigés</span>
-                  <span className="text-caption text-app-text-secondary">Experts extérieurs chargés des rapports préalables</span>
-                </div>
-                <input
-                  type="number"
-                  value={nbRapporteurs}
-                  onChange={(e) => setNbRapporteurs(Number(e.target.value))}
-                  className="p-2.5 rounded-field border border-app-border bg-app-surface text-app-text w-24 text-center outline-none focus:border-app-action"
-                />
-              </div>
-
-              {/* HDR pour rapporteurs */}
-              <div className="flex items-center justify-between pb-4 border-b border-app-border">
-                <div className="flex flex-col">
-                  <span className="font-medium text-app-text">HDR obligatoire pour les rapporteurs</span>
-                  <span className="text-caption text-app-text-secondary">Habilitation à Diriger des Recherches ou grade de Professeur</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={hdrObligatoire}
-                  onChange={(e) => setHdrObligatoire(e.target.checked)}
-                  className="w-5 h-5 accent-app-action cursor-pointer"
-                />
-              </div>
-
-              {/* Part minimale externe */}
-              <div className="grid grid-cols-2 gap-4 pb-4 border-b border-app-border">
-                <div className="flex flex-col">
-                  <span className="font-medium text-app-text">Part minimale de membres externes (%)</span>
-                  <span className="text-caption text-app-text-secondary">Rapport membres extérieurs / effectif total</span>
-                </div>
-                <div className="flex items-center gap-2">
+      {form && data && (
+        <div className="grid grid-cols-3 gap-6 max-lg:grid-cols-1">
+          <div className="col-span-2 flex flex-col gap-6 max-lg:col-span-1">
+            <Card className="gap-4">
+              <h2 className="text-title text-app-text">Critères · {form.version}</h2>
+              {selected?.utilisee && (
+                <Alert type="warning" message="Version déjà appliquée à un jury : publiez-en une nouvelle pour changer les critères." />
+              )}
+              {NOMBRES.map(([cle, libelle]) => (
+                <label key={cle} className="flex items-center justify-between gap-4 w-full text-body-sm">
+                  {libelle}
                   <input
                     type="number"
-                    value={partMinExterne}
-                    onChange={(e) => setPartMinExterne(Number(e.target.value))}
-                    className="p-2.5 rounded-field border border-app-border bg-app-surface text-app-text w-24 text-center outline-none focus:border-app-action"
+                    min={0}
+                    value={form[cle]}
+                    onChange={(e) => setForm({ ...form, [cle]: Number(e.target.value) })}
+                    className={`${champ} w-24 text-center`}
                   />
-                  <span className="text-app-text-secondary">%</span>
-                </div>
-              </div>
-
-              {/* Equilibre de genre */}
-              <div className="flex items-center justify-between">
-                <div className="flex flex-col">
-                  <span className="font-medium text-app-text">Vérification de mixité femmes / hommes</span>
-                  <span className="text-caption text-app-text-secondary">Indicateur d'équilibre non bloquant</span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={equilibreGenre}
-                  onChange={(e) => setEquilibreGenre(e.target.checked)}
-                  className="w-5 h-5 accent-app-action cursor-pointer"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end w-full pt-4 border-t border-app-border">
-              <Button variant="primary">
-                Sauvegarder les modifications
+                </label>
+              ))}
+              {OPTIONS.map(([cle, libelle]) => (
+                <label key={cle} className="flex items-center justify-between gap-4 w-full text-body-sm">
+                  {libelle}
+                  <input
+                    type="checkbox"
+                    checked={form[cle]}
+                    onChange={(e) => setForm({ ...form, [cle]: e.target.checked })}
+                    className="w-5 h-5 accent-app-action"
+                  />
+                </label>
+              ))}
+              <Button
+                variant="outline"
+                disabled={!modifiable || busy}
+                onClick={() =>
+                  executer(
+                    () =>
+                      apiFetch(`/api/admin/regles-jury/${form.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify(parametres()),
+                      }),
+                    'Version modifiée.'
+                  )
+                }
+              >
+                Modifier cette version
               </Button>
-            </div>
-          </Card>
-        </div>
+            </Card>
 
-        {/* Versions history */}
-        <div className="flex flex-col gap-6">
-          <Card className="gap-3">
+            <Card className="gap-4">
+              <h2 className="text-title text-app-text">Publier une nouvelle version</h2>
+              <p className="text-caption text-app-text-secondary">
+                Elle reprend les critères affichés ci-dessus.
+              </p>
+              <div className="grid grid-cols-3 gap-3 w-full max-sm:grid-cols-1">
+                <input aria-label="Numéro de version" placeholder="Version (ex. v2)" className={champ} value={nouvelle.version} onChange={(e) => setNouvelle({ ...nouvelle, version: e.target.value })} />
+                <input aria-label="Nom du règlement" placeholder="Nom du règlement" className={`${champ} col-span-2 max-sm:col-span-1`} value={nouvelle.nom} onChange={(e) => setNouvelle({ ...nouvelle, nom: e.target.value })} />
+              </div>
+              <label className="flex items-center gap-2 text-body-sm">
+                <input type="checkbox" checked={nouvelle.activer} onChange={(e) => setNouvelle({ ...nouvelle, activer: e.target.checked })} />
+                Activer immédiatement
+              </label>
+              <Button
+                disabled={busy || !nouvelle.version.trim() || !nouvelle.nom.trim()}
+                onClick={() =>
+                  executer(async () => {
+                    await apiFetch('/api/admin/regles-jury', {
+                      method: 'POST',
+                      body: JSON.stringify({ ...parametres(), ...nouvelle }),
+                    });
+                    setNouvelle({ version: '', nom: '', activer: true });
+                  }, 'Nouvelle version publiée.')
+                }
+              >
+                Publier
+              </Button>
+            </Card>
+          </div>
+
+          <Card className="gap-3 self-start">
             <div className="flex items-center gap-2 text-label text-app-text">
-              <History size={18} className="text-app-action" />
-              <span>Historique des versions</span>
+              <History size={18} className="text-app-action" /> Historique
             </div>
-            <div className="flex flex-col gap-2.5 text-caption text-app-text-secondary">
-              <div className="flex items-center justify-between p-2.5 bg-app-nested rounded-field">
-                <div className="flex flex-col">
-                  <span className="font-medium text-app-text">Version 2.4 (Active)</span>
-                  <span className="text-tiny">Promulguée le 01 sept. 2026</span>
-                </div>
-                <span className="text-tiny text-status-soutenu-text font-semibold">En vigueur</span>
+            {data.versions.length === 0 && (
+              <p className="text-caption text-app-text-secondary">
+                Aucune version enregistrée : les valeurs par défaut s'appliquent.
+              </p>
+            )}
+            {data.versions.map((v) => (
+              <div key={v.id} className={`flex flex-col gap-1 w-full p-2.5 rounded-field ${v.id === form.id ? 'bg-app-nested' : ''}`}>
+                <button type="button" onClick={() => setSelected(v)} className="text-left">
+                  <span className="block text-label text-app-text">
+                    {v.version}
+                    {v.est_active && ' · en vigueur'}
+                  </span>
+                  <span className="block text-tiny text-app-text-secondary">
+                    {v.nom} · {formatDate(v.promulguee_le)}
+                  </span>
+                </button>
+                {!v.est_active && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() =>
+                      executer(
+                        () => apiFetch(`/api/admin/regles-jury/${v.id}/activer`, { method: 'POST' }),
+                        `Version ${v.version} activée.`
+                      )
+                    }
+                  >
+                    Activer
+                  </Button>
+                )}
               </div>
-              <div className="flex items-center justify-between p-2.5 hover:bg-app-nested rounded-field transition-colors">
-                <div className="flex flex-col">
-                  <span className="font-medium text-app-text">Version 2.3</span>
-                  <span className="text-tiny">Sept. 2024 – Août 2026</span>
-                </div>
-                <span className="text-tiny text-app-text-secondary">Archivée</span>
-              </div>
-            </div>
-          </Card>
-
-          <Card peach className="gap-3">
-            <span className="text-caption font-semibold tracking-wide uppercase text-peach-text">
-              Traçabilité juridique
-            </span>
-            <p className="text-body-sm text-peach-text">
-              Chaque jury enregistré conserve la référence de la version des règles sous laquelle il a été validé.
-            </p>
+            ))}
           </Card>
         </div>
-      </div>
+      )}
     </>
   );
 }
-

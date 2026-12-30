@@ -131,6 +131,13 @@ export function DirecteurJury() {
     }
   };
 
+  // Membres saisis à la main dont l'e-mail ne correspond à aucun compte
+  const sansCompte = membres.filter(
+    (m) =>
+      !m.membre_id &&
+      !data?.candidats.some((c) => c.email?.toLowerCase() === m.email?.toLowerCase())
+  );
+
   const retour = (
     <Link to={`/directeur/these/${id}`} className="flex items-center gap-2 text-caption text-app-text-secondary">
       <ArrowLeft size={18} /> Retour au dossier de thèse
@@ -164,6 +171,12 @@ export function DirecteurJury() {
       </div>
 
       {message && <Alert type={message.type} message={message.text} />}
+      {data.modifiable && sansCompte.length > 0 && (
+        <Alert
+          type="warning"
+          message={`Sans compte, ces membres ne pourront pas accéder à leur espace jury : ${sansCompte.map((m) => m.nom_complet).join(', ')}. Demandez à l'administrateur de créer leur compte avec le même e-mail, puis enregistrez à nouveau le jury avant de le soumettre.`}
+        />
+      )}
       {data.validation?.statut === 'REFUSE' && (
         <Alert type="warning" message={`Motif du refus : ${data.validation.motif}`} />
       )}

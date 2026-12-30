@@ -1,6 +1,7 @@
-import { supabase } from '../config/supabase.js';
+import { getSupabaseClient } from '../config/supabase.js';
 
 const TABLE = 'soutenance';
+const supabase = getSupabaseClient()
 
 // La soutenance + sa these + sa salle
 const COLONNES = `

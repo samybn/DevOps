@@ -5,7 +5,7 @@ import { uploaderFichier } from '../../../services/storage.js';
 import { genererAttestationPdf } from '../../../utils/pdf.js';
 import { getAppUrl } from '../../../config/auth.js';
 
-const supabase = getSupabaseClient();
+const supabase = () => getSupabaseClient();
 
 // La soutenance + sa these + le doctorant + attestation
 const COLONNES = `
@@ -36,7 +36,7 @@ function calculerEcheance(soutenance) {
 
 
 export async function getAllDecisions() {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLES.SOUTENANCE)
         .select(COLONNES)
         .not('decision', 'is', null)
@@ -57,7 +57,7 @@ export async function getAllDecisions() {
 }
 
 export async function getDecisionById(id) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLES.SOUTENANCE)
         .select(COLONNES)
         .eq('id', id)
@@ -67,7 +67,7 @@ export async function getDecisionById(id) {
 }
 
 export async function validerCorrections(id, userId) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLES.SOUTENANCE)
         .update({
             statut_corrections: 'VALIDE',
@@ -108,7 +108,7 @@ export async function createAttestation(soutenance, userId) {
     const chemin = `attestations/${attestation.numero_attestation}.pdf`
     await uploaderFichier({ bucket: BUCKETS.DOCUMENTS_OFFICIELS, chemin, buffer: pdf });
 
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLES.ATTESTATION)
         .insert({ ...attestation, attestation_pdf_url: chemin })
         .select()

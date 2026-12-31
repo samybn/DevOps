@@ -1,6 +1,6 @@
 import { getSupabaseClient } from '../../config/supabase.js';
 
-const supabase = getSupabaseClient()
+const supabase = () => getSupabaseClient()
 const TABLE = 'these';
 
 // La these + noms du doctorant + des directeurs
@@ -13,7 +13,7 @@ const COLONNES = `
 
 
 export async function getAllTheses() {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .select(COLONNES)
         .order('created_at', { ascending: false });
@@ -22,7 +22,7 @@ export async function getAllTheses() {
 }
 
 export async function getTheseByDirecteur(directeurId) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .select(COLONNES)
         .eq('directeur_id', directeurId);
@@ -31,7 +31,7 @@ export async function getTheseByDirecteur(directeurId) {
 }
 
 export async function getTheseByDoctorant(doctorantId) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .select(COLONNES)
         .eq('doctorant_id', doctorantId);
@@ -40,7 +40,7 @@ export async function getTheseByDoctorant(doctorantId) {
 }
 
 export async function getTheseById(id) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .select(COLONNES)
         .eq('id', id)
@@ -51,7 +51,7 @@ export async function getTheseById(id) {
 
 
 export async function createThese(these) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .insert(these)
         .select()

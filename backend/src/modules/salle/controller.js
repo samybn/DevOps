@@ -1,10 +1,9 @@
-import { getAllSalles, getSalleById, createSalle, updateSalle, deleteSalle } from "../services/salleService.js";
-import { idParamSchema, createSalleSchema, updateSalleSchema } from '../validators/salleSchema.js';
+import { getAllSalles, getSalleById, createSalle, updateSalle, deleteSalle } from "./service.js";
+import { idParamSchema, createSalleSchema, updateSalleSchema } from '../../validators/salleSchema.js';
 
 
 
 const SalleController = {
-
 
     getAll: async (req, res) => {
         const { data, error } = await getAllSalles()
@@ -14,8 +13,6 @@ const SalleController = {
 
         res.status(200).json(data)
     },
-
-
 
 
     getById: async (req, res) => {
@@ -45,7 +42,6 @@ const SalleController = {
     },
 
 
-
     update: async (req, res) => {
         const { id } = valider(idParamSchema, req.params)
         const changements = valider(updateSalleSchema, req.body)
@@ -61,7 +57,6 @@ const SalleController = {
    
         res.json(data);
     },
-
 
 
     delete: async (req, res) => {

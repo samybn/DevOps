@@ -1,4 +1,4 @@
-import SalleController from "../controllers/salleController.js";
+import SalleController from "./controller.js";
 import {Router} from 'express'
 
 const router = Router()

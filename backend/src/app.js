@@ -14,6 +14,7 @@ import departementRoutes from './modules/departement/routes.js';
 import juryRoutes from './modules/jury/routes.js';
 import convocationsRoutes from './modules/convocations/routes.js';
 import supervisionRoutes from './modules/supervision/routes.js';
+import DecisionRouter from './modules/scolarite/decision/route.js'
 
 dotenv.config({
     path: new URL('../../.env', import.meta.url),
@@ -49,6 +50,7 @@ app.use('/api/admin/regles-jury', reglesJuryRoutes);
 app.use('/api/jury', juryRoutes);
 app.use('/api/scolarite/convocations', convocationsRoutes);
 app.use('/api/admin/supervision', supervisionRoutes);
+app.use('/api/scolarite/decisions' , DecisionRouter)
 
 app.use((req, res) => {
     return res.status(404).json({

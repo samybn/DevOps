@@ -1,4 +1,3 @@
-﻿
 import dotenv from 'dotenv';
 import express from 'express';
 import helmet from 'helmet';
@@ -12,6 +11,7 @@ export const app = express();
 app.disable('x-powered-by');
 
 app.use(helmet());
+app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));
 
 app.get(['/', '/health'], (req, res) => {
@@ -22,6 +22,7 @@ app.get(['/', '/health'], (req, res) => {
         uptime: process.uptime(),
     });
 });
+
 
 app.use((req, res) => {
     return res.status(404).json({

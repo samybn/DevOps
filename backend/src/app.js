@@ -65,6 +65,7 @@ app.use('/api/scolarite/tableau-de-bord', ScolariteDashboardRouter)
 app.use('/api/scolarite/decisions' , DecisionRouter)
 app.use('/api/scolarite/planification' , PlanificationRouter)
 app.use('/api/scolarite/archives', ArchiveRouter)
+app.use('/api/scolarite/tableau-de-bord' , ScolariteDashboardRouter)
 
 
 app.use((req, res) => {

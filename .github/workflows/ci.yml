@@ -13,13 +13,13 @@ jobs:
 
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Installer Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 22       
-          cache: npm              
+          node-version: 22
+          cache: npm
 
       - name: Installer les dépendances du backend
         run: npm ci -w backend
@@ -29,3 +29,31 @@ jobs:
 
       - name: Tests
         run: npm test -w backend
+
+  frontend:
+    name: Frontend - vérification et build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances du frontend
+        run: npm ci -w frontend
+
+      - name: Installer le binaire natif Rollup Linux (si absent du lockfile)
+        run: |
+          if [ ! -d node_modules/@rollup/rollup-linux-x64-gnu ]; then
+            ROLLUP_VERSION=$(node -p "require(require.resolve('rollup/package.json', { paths: ['.', './frontend'] })).version")
+            echo "Installation de @rollup/rollup-linux-x64-gnu@${ROLLUP_VERSION}"
+            npm install --no-save --package-lock=false "@rollup/rollup-linux-x64-gnu@${ROLLUP_VERSION}"
+          fi
+
+      - name: Build de production (TypeScript + Vite)
+        run: npm run build -w frontend

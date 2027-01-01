@@ -11,8 +11,11 @@ COPY frontend/package.json ./frontend/package.json
 # Installer les dépendances verrouillées du frontend
 RUN npm ci --workspace=frontend --include-workspace-root=false
 
-# Installer explicitement le module natif Rollup Linux GNU
-RUN npm install --no-save --package-lock=false @rollup/rollup-linux-x64-gnu@4.71.1
+# Installer explicitement le module natif Rollup Linux GNU (si absent du lockfile Windows)
+RUN if [ ! -d node_modules/@rollup/rollup-linux-x64-gnu ]; then \
+      ROLLUP_VERSION="$(node -p "require(require.resolve('rollup/package.json', { paths: ['.', './frontend'] })).version")" \
+      && npm install --no-save --package-lock=false "@rollup/rollup-linux-x64-gnu@${ROLLUP_VERSION}"; \
+    fi
 
 # Copier le code source du frontend
 COPY frontend ./frontend

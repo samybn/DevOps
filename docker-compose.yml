@@ -20,7 +20,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-mock}
       EMAIL_FROM: ${EMAIL_FROM:-Soutenances Doctorat <no-reply@univ-demo.dz>}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SENDIO_API_KEY: ${SENDIO_API_KEY:-}
     ports:
       - "3000:3000"
     restart: unless-stopped

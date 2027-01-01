@@ -105,7 +105,7 @@ export function ConfirmationResetPage() {
 
       <hr className="w-full border-0 h-px bg-app-border" />
       <p className="text-caption text-app-text-secondary">
-        Besoin d&apos;aide ? support@univ-demo.dz
+        Besoin d&apos;aide ? support@univ-bejaia.dz
       </p>
     </AuthLayout>
   );

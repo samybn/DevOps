@@ -13,7 +13,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         <GraduationCap size={28} className="text-app-text" />
         <div className="flex flex-1 flex-col gap-0.5">
           <span className="font-serif text-h3 text-app-text leading-tight">Soutenances</span>
-          <span className="text-caption text-app-text-secondary">Université de Démonstration</span>
+          <span className="text-caption text-app-text-secondary">Université Abderrahmane Mira</span>
         </div>
         <span className="text-caption text-app-text font-medium">FR</span>
       </header>

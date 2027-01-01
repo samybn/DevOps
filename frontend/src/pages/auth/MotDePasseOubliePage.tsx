@@ -41,7 +41,7 @@ export function MotDePasseOubliePage() {
       <span className="text-caption text-app-text-secondary tracking-wide">ESPACE UNIVERSITAIRE</span>
       <h2 className="font-serif text-h1 text-app-text">Un nouvel accès.</h2>
       <p className="text-body text-app-text-secondary">
-        Indiquez votre adresse institutionnelle pour recevoir un lien d&apos;activation ou de réinitialisation.
+        Indiquez votre adresse e-mail pour recevoir un lien d&apos;activation ou de réinitialisation.
       </p>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-6 w-full">
@@ -63,7 +63,7 @@ export function MotDePasseOubliePage() {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.currentTarget.value)}
-          placeholder="prenom.nom@univ-demo.dz"
+          placeholder="ex. prenom.nom@gmail.com"
           icon={<Mail size={20} />}
         />
 
@@ -78,7 +78,7 @@ export function MotDePasseOubliePage() {
 
       <hr className="w-full border-0 h-px bg-app-border" />
       <p className="text-caption text-app-text-secondary">
-        Besoin d&apos;aide ? support@univ-demo.dz
+        Besoin d&apos;aide ? support@univ-bejaia.dz
       </p>
     </AuthLayout>
   );

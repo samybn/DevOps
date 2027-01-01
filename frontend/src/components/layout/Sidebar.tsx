@@ -8,12 +8,10 @@ import {
   CheckCircle,
   Award,
   Calendar,
-  HelpCircle,
+  ShieldCheck,
   Shield,
   GraduationCap,
   ClipboardCheck,
-  Eye,
-  PenLine,
   BookOpen,
   CalendarDays,
   Mail,
@@ -123,7 +121,7 @@ const navigationByRole: Record<Role, { roleLabel: string; sections: NavSection[]
 
 const secondaryItems: NavItem[] = [
   { label: 'Agenda public', icon: <Calendar size={20} />, to: '/agenda' },
-  { label: 'Aide et documentation', icon: <HelpCircle size={20} />, to: '#' },
+  { label: 'Vérifier une attestation', icon: <ShieldCheck size={20} />, to: '/verification' },
 ];
 
 interface SidebarProps {
@@ -143,7 +141,7 @@ export function Sidebar({ role }: SidebarProps) {
         </div>
         <div className="flex flex-col gap-0.5">
           <span className="font-serif text-h3 text-app-text leading-tight">Soutenances</span>
-          <span className="text-caption text-app-text-secondary">Université de Démonstration</span>
+          <span className="text-caption text-app-text-secondary">Université Abderrahmane Mira</span>
         </div>
       </header>
 
@@ -196,10 +194,7 @@ export function Sidebar({ role }: SidebarProps) {
       {/* Footer */}
       <div className="flex flex-col gap-2">
         <span className="text-caption text-app-text-secondary">Année universitaire 2026–2027</span>
-        <Link
-          to="#"
-          className="flex items-center gap-3"
-        >
+        <div className="flex items-center gap-3">
           <span className="flex w-10 h-10 items-center justify-center bg-app-nested rounded-field">
             <Shield size={20} className="text-app-text" />
           </span>
@@ -207,7 +202,7 @@ export function Sidebar({ role }: SidebarProps) {
             <span className="text-label text-app-text">Espace sécurisé</span>
             <span className="text-caption text-app-text-secondary">Accès institutionnel</span>
           </span>
-        </Link>
+        </div>
       </div>
     </aside>
   );

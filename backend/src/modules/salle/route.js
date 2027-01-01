@@ -1,7 +1,11 @@
 import SalleController from "./controller.js";
 import {Router} from 'express'
+import { requireAuth, requireRole } from '../../middlewares/auth.js';
 
 const router = Router()
+
+router.use(requireAuth)
+router.use(requireRole('admin', 'scolarite', 'departement'))
 
 router.get('/' , SalleController.getAll)
 

@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import express from 'express';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser'
 
 dotenv.config({
     path: new URL('../../.env', import.meta.url),

@@ -259,7 +259,7 @@ test('storage valide le bucket, bloque path traversal et crée URL signée 60s',
 });
 
 // ── Service e-mail ──────────────────────────────────────────────────────────
-test('envoyerEmail fonctionne en mode mock et via Resend', async () => {
+test('envoyerEmail fonctionne en mode mock et via send.io', async () => {
     assert.equal(getEmailProvider(), 'mock');
 
     const mockRes = await envoyerEmail(
@@ -270,20 +270,53 @@ test('envoyerEmail fonctionne en mode mock et via Resend', async () => {
     assert.equal(mockRes.provider, 'mock');
 
     let calledUrl = null;
-    const resendRes = await envoyerEmail(
+    let calledInit = null;
+    const sendioRes = await envoyerEmail(
         { to: ['doc@univ-demo.dz'], subject: 'Convocation', html: '<p>Bonjour</p>' },
         {
-            provider: 'resend',
-            apiKey: 're_test_key',
-            fetchImpl: async (url) => {
+            provider: 'sendio',
+            apiKey: 'test_key',
+            fetchImpl: async (url, init) => {
                 calledUrl = url;
+                calledInit = init;
                 return { ok: true, json: async () => ({ id: 'email_123' }) };
             },
         }
     );
-    assert.equal(calledUrl, 'https://api.resend.com/emails');
-    assert.equal(resendRes.provider, 'resend');
-    assert.equal(resendRes.messageId, 'email_123');
+    assert.equal(calledUrl, 'https://api.send.io/emails');
+    assert.equal(calledInit.method, 'POST');
+    assert.equal(calledInit.headers.Authorization, 'Bearer test_key');
+    assert.deepEqual(JSON.parse(calledInit.body).to, ['doc@univ-demo.dz']);
+    assert.equal(sendioRes.provider, 'sendio');
+    assert.equal(sendioRes.messageId, 'email_123');
+
+    // Pièce jointe (convocations PDF) et réponse d'erreur de l'API
+    await assert.rejects(
+        () =>
+            envoyerEmail(
+                {
+                    to: 'doc@univ-demo.dz',
+                    subject: 'Convocation',
+                    text: 'x',
+                    attachments: [{ filename: 'c.pdf', content: 'JVBERg==' }],
+                },
+                {
+                    provider: 'sendio',
+                    apiKey: 'test_key',
+                    fetchImpl: async (url, init) => {
+                        assert.deepEqual(JSON.parse(init.body).attachments, [
+                            { filename: 'c.pdf', content: 'JVBERg==' },
+                        ]);
+                        return {
+                            ok: false,
+                            status: 403,
+                            json: async () => ({ message: 'domaine non vérifié' }),
+                        };
+                    },
+                }
+            ),
+        /send\.io \(403\) : domaine non vérifié/
+    );
 
     await assert.rejects(() =>
         envoyerEmail({ to: 'pas-un-email', subject: 'Test', text: 'x' }, { provider: 'mock' })

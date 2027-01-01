@@ -335,6 +335,196 @@ export async function genererAttestationPdf({
     return Buffer.from(bytes);
 }
 
+/**
+ * Génère un PDF officiel de convocation à une soutenance de thèse (avec accents français).
+ */
+export async function genererConvocationPdf({ soutenance, convocation }) {
+    const these = soutenance?.these || {};
+    const doctorant = these.doctorant || {};
+    const salle = soutenance?.salle || null;
+
+    const pdfDoc = await PDFDocument.create();
+    const page = pdfDoc.addPage([595.28, 841.89]); // A4 portrait
+    const { width, height } = page.getSize();
+
+    const serif = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+    const serifBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+    const sans = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const sansBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+    const dark = rgb(0.11, 0.11, 0.12);
+    const muted = rgb(0.42, 0.42, 0.45);
+    const accent = rgb(0, 0.44, 0.89);
+    const border = rgb(0.84, 0.84, 0.86);
+
+    // Cadre institutionnel
+    page.drawRectangle({
+        x: 36,
+        y: 36,
+        width: width - 72,
+        height: height - 72,
+        borderColor: border,
+        borderWidth: 1.2,
+    });
+    page.drawRectangle({
+        x: 42,
+        y: 42,
+        width: width - 84,
+        height: height - 84,
+        borderColor: accent,
+        borderWidth: 0.6,
+    });
+
+    const drawCentered = (text, y, font, size, color = dark) => {
+        const safe = toPdfSafeText(text);
+        const w = font.widthOfTextAtSize(safe, size);
+        page.drawText(safe, {
+            x: (width - w) / 2,
+            y,
+            size,
+            font,
+            color,
+        });
+    };
+
+    let y = height - 92;
+    drawCentered('République Algérienne Démocratique et Populaire', y, serifBold, 13);
+    y -= 18;
+    drawCentered(
+        "Ministère de l'Enseignement Supérieur et de la Recherche Scientifique",
+        y,
+        sans,
+        9.5,
+        muted
+    );
+    y -= 28;
+    page.drawLine({
+        start: { x: 80, y },
+        end: { x: width - 80, y },
+        thickness: 0.8,
+        color: border,
+    });
+
+    y -= 42;
+    drawCentered('CONVOCATION À UNE SOUTENANCE DE THÈSE', y, sansBold, 11, accent);
+    y -= 22;
+    drawCentered(
+        `Dossier n° ${these.numero_dossier || '—'}`,
+        y,
+        sans,
+        10,
+        muted
+    );
+
+    y -= 44;
+    const xLabel = 76;
+    const drawField = (label, value, { multiline = false } = {}) => {
+        page.drawText(toPdfSafeText(`${label} :`), {
+            x: xLabel,
+            y,
+            size: 10.5,
+            font: sansBold,
+            color: muted,
+        });
+        const maxWidth = width - xLabel - 210;
+        if (multiline) {
+            const lines = wrapText(value || '—', serif, 11.5, maxWidth);
+            for (const line of lines) {
+                page.drawText(line, { x: xLabel + 130, y, size: 11.5, font: serif, color: dark });
+                y -= 16;
+            }
+            y -= 6;
+        } else {
+            page.drawText(toPdfSafeText(value || '—'), {
+                x: xLabel + 130,
+                y,
+                size: 11,
+                font: serif,
+                color: dark,
+            });
+            y -= 22;
+        }
+    };
+
+    drawField('Destinataire', convocation?.destinataire_nom || '—');
+    drawField('Qualité', convocation?.role_destinataire || '—');
+    drawField(
+        'Doctorant(e)',
+        `${doctorant.prenom || ''} ${doctorant.nom || ''}`.trim() || '—'
+    );
+    drawField('Sujet de thèse', `« ${these.titre || '—'} »`, { multiline: true });
+
+    y -= 12;
+    page.drawRectangle({
+        x: xLabel,
+        y: y - 78,
+        width: width - xLabel * 2,
+        height: 92,
+        color: rgb(0.96, 0.97, 0.99),
+        borderColor: accent,
+        borderWidth: 0.7,
+    });
+    y -= 10;
+    const salleLabel = salle
+        ? `Salle ${salle.numero} - Bloc ${salle.bloc}${salle.localisation ? ` (${salle.localisation})` : ''}`
+        : 'À préciser';
+    page.drawText(toPdfSafeText(`Date de soutenance : ${soutenance?.date_soutenance || '—'}`), {
+        x: xLabel + 18,
+        y,
+        size: 11,
+        font: sansBold,
+        color: dark,
+    });
+    y -= 22;
+    page.drawText(toPdfSafeText(`Heure de début : ${soutenance?.heure_debut || '—'}`), {
+        x: xLabel + 18,
+        y,
+        size: 11,
+        font: sansBold,
+        color: dark,
+    });
+    y -= 22;
+    page.drawText(toPdfSafeText(`Lieu : ${salleLabel}`), {
+        x: xLabel + 18,
+        y,
+        size: 11,
+        font: sans,
+        color: dark,
+    });
+
+    y -= 62;
+    const corps =
+        'Vous êtes cordialement prié(e) d’assister à la soutenance de thèse de doctorat selon la date, l’horaire et le lieu indiqués ci-dessus. Merci de bien vouloir vous munir de la présente convocation.';
+    for (const line of wrapText(corps, serif, 11.5, width - xLabel * 2)) {
+        page.drawText(line, { x: xLabel, y, size: 11.5, font: serif, color: dark });
+        y -= 18;
+    }
+
+    y = 112;
+    page.drawLine({
+        start: { x: xLabel, y: y + 26 },
+        end: { x: width - xLabel, y: y + 26 },
+        thickness: 0.6,
+        color: border,
+    });
+    page.drawText(
+        toPdfSafeText(
+            `Document édité le ${new Date().toISOString().slice(0, 10)} — Service de la Scolarité`
+        ),
+        { x: xLabel, y, size: 9, font: sans, color: muted }
+    );
+    page.drawText(toPdfSafeText('Cachet et signature'), {
+        x: width - xLabel - 105,
+        y,
+        size: 9.5,
+        font: sansBold,
+        color: muted,
+    });
+
+    const bytes = await pdfDoc.save();
+    return Buffer.from(bytes);
+}
+
 /** Génération PDF minimale, sans dépendance native (utilisée par les convocations). */
 function escapePdf(value) {
     return String(value ?? '')

@@ -68,7 +68,7 @@ Variables principales :
 - `JWT_SECRET` : secret aléatoire ≥ 16 caractères (générable avec `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`).
 - `APP_URL` : URL du frontend (`http://localhost:5173` en local), utilisée pour les liens d'activation/reset et QR codes.
 - `COOKIE_SECURE` : `false` en HTTP local, `true` en HTTPS production.
-- `EMAIL_PROVIDER` : `mock` (console) ou `resend` (avec `RESEND_API_KEY` et `EMAIL_FROM`).
+- `EMAIL_PROVIDER` : `mock` (console) ou `sendio` (avec `SENDIO_API_KEY` et `EMAIL_FROM`, dont le domaine doit être vérifié sur send.io).
 - `ENABLE_AUTO_JOBS` : `false` par défaut (`true` pour activer le planificateur automatique des tâches de supervision, intervalle configurable via `AUTO_JOBS_INTERVAL_MINUTES`).
 
 ---

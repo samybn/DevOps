@@ -1,5 +1,14 @@
-import { getAllSalles, getSalleById, createSalle, updateSalle, deleteSalle } from "./service.js";
+import { 
+    getAllSalles, 
+    getSalleById, 
+    createSalle, 
+    updateSalle, 
+    deleteSalle, 
+    getSallesActives 
+} from "./service.js";
+
 import { idParamSchema, createSalleSchema, updateSalleSchema } from '../../validators/salleSchema.js';
+import { validate } from "../../utils/validate.js";
 
 
 
@@ -16,7 +25,7 @@ const SalleController = {
 
 
     getById: async (req, res) => {
-        const { id } = valider(idParamSchema, req.params)
+        const { id } = validate(idParamSchema, req.params)
         const { data, error } = await getSalleById(id)
 
         if (error) {
@@ -32,7 +41,7 @@ const SalleController = {
 
 
     create: async (req, res) => {
-        const salle = valider(createSalleSchema, req.body)
+        const salle = validate(createSalleSchema, req.body)
         const { data, error } = await createSalle(salle)
 
         if (error) {
@@ -43,8 +52,8 @@ const SalleController = {
 
 
     update: async (req, res) => {
-        const { id } = valider(idParamSchema, req.params)
-        const changements = valider(updateSalleSchema, req.body)
+        const { id } = validate(idParamSchema, req.params)
+        const changements = validate(updateSalleSchema, req.body)
 
         const { data, error } = await updateSalle(id, changements)
 
@@ -60,7 +69,7 @@ const SalleController = {
 
 
     delete: async (req, res) => {
-        const { id } = valider(idParamSchema, req.params)
+        const { id } = validate(idParamSchema, req.params)
         const { data, error } = await deleteSalle(id)
 
         // 23503 code erreur foreign key
@@ -75,6 +84,18 @@ const SalleController = {
         }
         
         res.sendStatus(204);
+    },
+
+    getSallesActives: async (req, res) => {
+        const {data, error} = await getSallesActives()
+
+        if(error){
+            throw error
+        }
+        if(!data){
+            return res.status(404).json({ message: "Pas de salles actives" })
+        }
+        return res.status(200).json(data)
     }
 }
 

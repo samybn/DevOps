@@ -55,3 +55,15 @@ export async function deleteSalle(id) {
 
     return { data, error }
 }
+
+
+export async function getSallesActives() {
+    const { data, error } = await supabase()
+        .from(TABLE)
+        .select('*')
+        .eq('est_active', true)
+        .order('bloc')
+        .order('numero');
+
+    return { data, error }
+}

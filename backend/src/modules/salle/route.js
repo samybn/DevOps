@@ -13,4 +13,6 @@ router.patch('/:id' , SalleController.update)
 
 router.delete('/:id' , SalleController.delete)
 
+router.get('/actives' , SalleController.getSallesActives)
+
 export default router

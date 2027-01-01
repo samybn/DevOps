@@ -1,4 +1,3 @@
-// backend/src/modules/scolarite/planification/controller.js
 import { validate } from '../../../utils/validate.js';
 import { createHttpError } from '../../../utils/httpError.js';
 import {
@@ -6,7 +5,7 @@ import {
     createSoutenanceSchema as createPlanificationSchema,
     updateSoutenanceSchema as updatePlanificationSchema,
 } from '../../../validators/soutenanceSchema.js';
-import { getSoutenanceById } from '../../../services/soutenanceService.js';
+import { getSoutenanceById, getSoutenanceByThese } from '../../soutenance/service.js';
 import {
     getThesesAPlanifier,
     conflitSalle,

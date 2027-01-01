@@ -5,12 +5,11 @@ import {
     createSoutenanceSchema as createPlanificationSchema,
     updateSoutenanceSchema as updatePlanificationSchema,
 } from '../../../validators/soutenanceSchema.js';
-import { getSoutenanceById, getSoutenanceByThese } from '../../soutenance/service.js';
+import { getSoutenanceById, getSoutenanceByThese, updateSoutenance } from '../../soutenance/service.js';
 import {
     getThesesAPlanifier,
     conflitSalle,
     conflitsJury,
-    createPlanification,
     updatePlanification,
     annulerPlanification,
     convoquerPlanification,
@@ -64,7 +63,7 @@ const PlanificationController = {
 
         const ancienneId = existante?.statut === 'ANNULEE' ? existante.id : null;
 
-        const { data, error } = await createPlanification(soutenance, ancienneId);
+        const { data, error } = await updateSoutenance(ancienneId , soutenance);
         if (error) 
             throw error;
 

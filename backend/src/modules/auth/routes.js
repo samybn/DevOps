@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middlewares/auth.js';
+import { authGeneralLimiter, authStrictLimiter } from '../../middlewares/rateLimit.js';
 import {
     changePassword,
     createAccountRequest,
@@ -13,13 +14,13 @@ import {
 
 const router = Router();
 
-router.post('/login', login);
+router.post('/login', authStrictLimiter, login);
 router.post('/logout', logout);
 router.get('/me', requireAuth, me);
-router.post('/request-account', createAccountRequest);
-router.post('/forgot-password', forgotPassword);
-router.post('/reset-password', resetPassword);
-router.post('/change-password', requireAuth, changePassword);
-router.post('/send-activation', requireAuth, requireRole('admin'), sendActivation);
+router.post('/request-account', authStrictLimiter, createAccountRequest);
+router.post('/forgot-password', authStrictLimiter, forgotPassword);
+router.post('/reset-password', authStrictLimiter, resetPassword);
+router.post('/change-password', authGeneralLimiter, requireAuth, changePassword);
+router.post('/send-activation', authGeneralLimiter, requireAuth, requireRole('admin'), sendActivation);
 
 export default router;

@@ -3,6 +3,10 @@ import {
     SESSION_COOKIE_NAME,
     getSessionCookieOptions,
 } from '../../config/auth.js';
+import {
+    extractSessionToken,
+    revokerSessionsDepuisToken,
+} from '../../middlewares/auth.js';
 import { getClientIp } from '../../services/audit.js';
 import {
     changePasswordForUser,
@@ -33,7 +37,10 @@ export async function login(req, res, next) {
     }
 }
 
-export function logout(req, res) {
+export async function logout(req, res) {
+    const token = extractSessionToken(req);
+    await revokerSessionsDepuisToken(token);
+
     const opts = getSessionCookieOptions();
     res.clearCookie(SESSION_COOKIE_NAME, {
         httpOnly: opts.httpOnly,

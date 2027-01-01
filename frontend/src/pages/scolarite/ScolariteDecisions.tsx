@@ -1,115 +1,120 @@
-import { useState } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { Gavel, CheckCircle2, Clock, Award, FileText } from 'lucide-react';
+import { Alert, Loading } from '@/components/ui/Feedback';
+import { useApi } from '@/hooks/useApi';
+import { useAction } from '@/hooks/useAction';
+import { apiFetch } from '@/lib/api';
+import { formatDate } from '@/lib/these';
+import { DECISIONS, nomComplet, type Decision, type Personne } from '@/lib/scolarite';
 
-interface DecisionRecord {
+const BASE = '/api/scolarite/decisions';
+
+interface Ligne {
   id: string;
-  doctorant: string;
-  sujet: string;
-  dateSoutenance: string;
-  decision: 'admis' | 'corrections' | 'ajourne';
-  decisionLabel: string;
-  mention?: string;
-  echeanceCorrections?: string;
-  statutCorrections?: 'Non requis' | 'Déposé (En attente)' | 'Validé';
-  attestationGeneree: boolean;
+  date_soutenance: string;
+  decision: Decision;
+  mention: string | null;
+  statut_corrections: 'NON_REQUIS' | 'EN_ATTENTE' | 'DEPOSE' | 'VALIDE';
+  echeance?: string;
+  enRetard?: boolean;
+  these: {
+    titre: string;
+    doctorant: Personne | null;
+    attestation: object | object[] | null;
+  } | null;
 }
 
-const decisionsList: DecisionRecord[] = [
-  {
-    id: '1',
-    doctorant: 'Amira Benali',
-    sujet: 'Optimisation des réseaux de capteurs pour la surveillance environnementale',
-    dateSoutenance: '18 nov. 2026',
-    decision: 'admis',
-    decisionLabel: 'Admis',
-    mention: 'Très Honorable avec Félicitations',
-    statutCorrections: 'Validé',
-    attestationGeneree: true,
-  },
-  {
-    id: '2',
-    doctorant: 'Yacine Meziane',
-    sujet: 'Apprentissage profond pour le diagnostic des maladies rétiniennes',
-    dateSoutenance: '24 nov. 2026',
-    decision: 'corrections',
-    decisionLabel: 'Corrections requises',
-    echeanceCorrections: '24 février 2027 (3 mois)',
-    statutCorrections: 'Déposé (En attente)',
-    attestationGeneree: false,
-  },
-];
+const CORRECTIONS = {
+  NON_REQUIS: 'Non requises',
+  EN_ATTENTE: 'En attente du dépôt',
+  DEPOSE: 'Déposées, à valider',
+  VALIDE: 'Validées',
+};
 
 export function ScolariteDecisions() {
+  const { data, error, loading, reload } = useApi<Ligne[]>(BASE);
+  const action = useAction(reload);
+
+  const telecharger = (id: string) =>
+    action.run(async () => {
+      const { url } = await apiFetch<{ url: string }>(`${BASE}/${id}/attestation`);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+
+  if (loading && !data) return <Loading />;
+
   return (
     <>
-      <div className="flex items-start justify-between w-full max-sm:flex-col max-sm:gap-4">
-        <div className="flex flex-col gap-2">
-          <span className="text-caption text-app-text-secondary tracking-wide uppercase">
-            Gestion des verdicts
-          </span>
-          <h1 className="font-serif text-h1 text-app-text">Décisions et suivi des corrections</h1>
-          <p className="text-body text-app-text-secondary">
-            Contrôle des délais de corrections post-soutenance, validation définitive et délivrance des attestations provisoires.
-          </p>
-        </div>
-      </div>
+      <h1 className="font-serif text-h1 text-app-text">Décisions et suivi des corrections</h1>
+      <Alert message={action.error ?? error} />
+      <Alert type="success" message={action.success} />
+      {data?.length === 0 && <p className="text-body-sm">Aucune décision enregistrée.</p>}
 
-      <div className="flex flex-col gap-6">
-        {decisionsList.map((d) => (
-          <Card key={d.id} className="gap-5">
-            <div className="flex items-start justify-between w-full max-sm:flex-col max-sm:gap-3">
+      {data?.map((d) => {
+        const attestation = [d.these?.attestation].flat()[0];
+        const admis =
+          d.decision === 'ADMIS' ||
+          (d.decision === 'ADMIS_AVEC_CORRECTIONS' && d.statut_corrections === 'VALIDE');
+
+        return (
+          <Card key={d.id} className="gap-3 w-full">
+            <div className="flex flex-wrap items-start justify-between gap-3 w-full">
               <div className="flex flex-col gap-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-title text-app-text">{d.doctorant}</span>
-                  <span className="text-caption text-app-text-secondary">· Soutenu le {d.dateSoutenance}</span>
-                </div>
-                <p className="text-caption text-app-text-secondary">{d.sujet}</p>
-                {d.mention && (
-                  <span className="text-caption font-medium text-decision-admis-text">
-                    Mention : {d.mention}
-                  </span>
-                )}
+                <span className="text-title text-app-text">{nomComplet(d.these?.doctorant)}</span>
+                <span className="text-caption text-app-text-secondary">
+                  {d.these?.titre} · soutenu le {formatDate(d.date_soutenance)}
+                </span>
+                {d.mention && <span className="text-caption">Mention : {d.mention}</span>}
               </div>
-
-              <div className="flex items-center gap-3">
-                <StatusBadge status={d.decision} label={d.decisionLabel} />
-                {d.attestationGeneree ? (
-                  <Button variant="outline" size="sm" icon={<Award size={14} />}>
-                    Télécharger l'attestation
-                  </Button>
-                ) : (
-                  <Button variant="primary" size="sm">
-                    Valider corrections & Attestation
-                  </Button>
-                )}
-              </div>
+              <StatusBadge status={DECISIONS[d.decision].badge} label={DECISIONS[d.decision].label} />
             </div>
 
-            <hr className="w-full border-0 h-px bg-app-border" />
+            {d.decision === 'ADMIS_AVEC_CORRECTIONS' && (
+              <p className="text-caption text-app-text-secondary">
+                Corrections : {CORRECTIONS[d.statut_corrections]} · échéance {formatDate(d.echeance)}
+              </p>
+            )}
+            {d.enRetard && <Alert type="warning" message="Délai de correction dépassé." />}
 
-            <div className="grid grid-cols-3 gap-4 w-full text-caption max-sm:grid-cols-1">
-              <div className="flex flex-col p-3 bg-app-nested rounded-field">
-                <span className="text-tiny text-app-text-secondary">État des corrections</span>
-                <span className="font-medium text-app-text mt-0.5">{d.statutCorrections}</span>
-              </div>
-              <div className="flex flex-col p-3 bg-app-nested rounded-field">
-                <span className="text-tiny text-app-text-secondary">Échéance limite</span>
-                <span className="font-medium text-app-text mt-0.5">{d.echeanceCorrections || 'Aucune'}</span>
-              </div>
-              <div className="flex flex-col p-3 bg-app-nested rounded-field">
-                <span className="text-tiny text-app-text-secondary">Diplomation</span>
-                <span className={`font-medium mt-0.5 ${d.attestationGeneree ? 'text-status-soutenu-text' : 'text-peach-text'}`}>
-                  {d.attestationGeneree ? 'Attestation émise' : 'En attente de clôture'}
-                </span>
-              </div>
+            <div className="flex flex-wrap gap-2">
+              {d.statut_corrections === 'DEPOSE' && (
+                <Button
+                  size="sm"
+                  disabled={action.busy}
+                  onClick={() =>
+                    action.run(
+                      () => apiFetch(`${BASE}/${d.id}/valider-corrections`, { method: 'PATCH' }),
+                      'Corrections validées.'
+                    )
+                  }
+                >
+                  Valider les corrections
+                </Button>
+              )}
+              {admis && !attestation && (
+                <Button
+                  size="sm"
+                  disabled={action.busy}
+                  onClick={() =>
+                    action.run(
+                      () => apiFetch(`${BASE}/${d.id}/attestation`, { method: 'POST' }),
+                      'Attestation générée.'
+                    )
+                  }
+                >
+                  Générer l’attestation
+                </Button>
+              )}
+              {attestation && (
+                <Button variant="outline" size="sm" disabled={action.busy} onClick={() => telecharger(d.id)}>
+                  Télécharger l’attestation
+                </Button>
+              )}
             </div>
           </Card>
-        ))}
-      </div>
+        );
+      })}
     </>
   );
 }
-

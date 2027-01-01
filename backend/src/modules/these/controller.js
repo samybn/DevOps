@@ -5,7 +5,8 @@ import {
     getTheseByDoctorant,
     createThese,
     updateThese,
-    deleteThese
+    deleteThese,
+    getThesesByStatut
 } from "./service.js";
 
 import { validate } from "../../utils/validate.js";
@@ -127,6 +128,20 @@ const TheseController = {
         }
 
         res.sendStatus(204)
+    },
+
+    getThesesByStatut: async (req, res) => {
+        const {statut} = req.query
+        const {data, error} = await getThesesByStatut(statut)
+
+        if (error) {
+            throw error
+        }
+        if (!data) {
+            return res.status(404).json({ error: 'Thèse introuvable' })
+        }
+
+        res.status(200).json(data)
     }
 };
 

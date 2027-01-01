@@ -53,4 +53,6 @@ router.delete(
     TheseController.delete
 );
 
+router.get('/salles' , requireRole('admin' , 'scolarite') , TheseController.getThesesByStatut)
+
 export default router

@@ -62,7 +62,7 @@ export async function createThese(these) {
 
 
 export async function updateThese(id, changements) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .update(changements)
         .eq('id', id)
@@ -74,7 +74,7 @@ export async function updateThese(id, changements) {
 
 // supprime aussi soutenance + manuscrits + jury
 export async function deleteThese(id) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .delete()
         .eq('id', id)
@@ -82,4 +82,13 @@ export async function deleteThese(id) {
         .maybeSingle();
 
     return { data, error };
+}
+
+export async function getThesesByStatut(statut) {
+    const { data, error } = await supabase()
+        .from(TABLE)
+        .select(COLONNES)
+        .eq('statut', statut);
+
+    return { data, error }
 }

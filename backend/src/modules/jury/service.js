@@ -73,3 +73,19 @@ export async function obtenirSeance(userId, juryMemberId, supabaseClient) {
   if(se) throw createHttpError(500,'Chargement de la séance impossible.');
   return data;
 }
+
+
+
+
+
+export async function getRapporteurs(theseId) {
+  const db = () => getSupabaseClient()
+
+  const { data, error } = await db()
+    .from(TABLES.JURY_MEMBER)
+    .select('id, nom_complet, rapport_url, rapport_statut')
+    .eq('these_id', theseId)
+    .eq('qualite', 'RAPPORTEUR');
+    
+  return { data, error };
+}

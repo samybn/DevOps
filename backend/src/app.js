@@ -17,6 +17,7 @@ import supervisionRoutes from './modules/supervision/routes.js';
 import DecisionRouter from './modules/scolarite/decision/route.js'
 import TheseRouter from './modules/these/route.js'
 import PlanificationRouter from './modules/scolarite/planification/route.js'
+import ArchiveRouter from './modules/scolarite/archive/route.js'
 
 dotenv.config({
     path: new URL('../../.env', import.meta.url),
@@ -55,6 +56,7 @@ app.use('/api/scolarite/convocations', convocationsRoutes);
 app.use('/api/admin/supervision', supervisionRoutes);
 app.use('/api/scolarite/decisions' , DecisionRouter)
 app.use('/api/scolarite/planification' , PlanificationRouter)
+app.use('/api/scolarite/archives', ArchiveRouter)
 
 
 app.use((req, res) => {

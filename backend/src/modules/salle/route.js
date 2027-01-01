@@ -1,22 +1,25 @@
-import SalleController from "./controller.js";
-import {Router} from 'express'
+import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middlewares/auth.js';
+import SalleController from './controller.js';
 
 const router = Router()
 
-router.use(requireAuth)
-router.use(requireRole('admin', 'scolarite', 'departement'))
+const lecture = requireRole('admin', 'scolarite', 'departement');
+const ecriture = requireRole('admin');
 
-router.get('/' , SalleController.getAll)
+router.use(requireAuth);
 
-router.get('/:id' , SalleController.getById)
 
-router.post('/' , SalleController.create)
+router.get('/actives', lecture, SalleController.getSallesActives)
 
-router.patch('/:id' , SalleController.update)
+router.get('/', lecture, SalleController.getAll)
 
-router.delete('/:id' , SalleController.delete)
+router.get('/:id', lecture, SalleController.getById)
 
-router.get('/actives' , SalleController.getSallesActives)
+router.post('/', ecriture, SalleController.create)
+
+router.patch('/:id', ecriture, SalleController.update)
+
+router.delete('/:id', ecriture, SalleController.delete)
 
 export default router

@@ -1,6 +1,20 @@
-import { getAllDecisions, getDecisionById, validerCorrections, createAttestation } from './service.js';
+import { getAllDecisions, getDecisionById, validerCorrections, createAttestation, getUrlAttestation } from './service.js';
 
 const DecisionController = {
+    telechargerAttestation: async (req, res) => {
+        const { data: soutenance, error } = await getDecisionById(req.params.id)
+        if (error && error.code !== '22P02') {
+            throw error
+        }
+
+        const lien = await getUrlAttestation(soutenance)
+        if (!lien) {
+            return res.status(404).json({ error: 'Attestation introuvable' })
+        }
+
+        res.status(200).json(lien)
+    },
+
     getAll: async (req, res) => {
         const { data, error } = await getAllDecisions()
         if (error) {

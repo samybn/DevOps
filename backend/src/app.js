@@ -19,6 +19,7 @@ import TheseRouter from './modules/these/route.js'
 import PlanificationRouter from './modules/scolarite/planification/route.js'
 import ArchiveRouter from './modules/scolarite/archive/route.js'
 import SalleRouter from './modules/salle/route.js'
+import StatistiquesRouter from './modules/admin/statistiques/route.js'
 
 dotenv.config({
     path: new URL('../../.env', import.meta.url),
@@ -53,6 +54,7 @@ app.use('/api/notifications', notificationsRoutes);
 app.use('/api/profil', profilRoutes);
 app.use('/api/admin/utilisateurs', adminUtilisateursRoutes);
 app.use('/api/admin/regles-jury', reglesJuryRoutes);
+app.use('/api/admin/statistiques', StatistiquesRouter)
 app.use('/api/jury', juryRoutes);
 app.use('/api/theses' , TheseRouter)
 app.use('/api/salles' , SalleRouter)

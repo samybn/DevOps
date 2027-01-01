@@ -1,9 +1,30 @@
 import { getSupabaseClient } from '../../../config/supabase.js';
 import { RPCS, TABLES } from '../../../config/schema.js';
-import { getTheseById, getThesesByStatut, updateThese } from '../../these/service.js';
-import { updateSoutenance } from '../../soutenance/service.js'
+import { createHttpError } from '../../../utils/httpError.js';
+import { deballer } from '../../../utils/resultat.js';
 
 const supabase = () => getSupabaseClient();
+
+const STATUTS_MODIFIABLES = ['PLANIFIEE', 'CONVOQUEE'];
+
+const COLONNES_THESE = `
+    id, numero_dossier, titre, statut,
+    doctorant:profile!theses_doctorant_id_fkey (nom, prenom),
+    jury_member!jury_member_these_id_fkey (membre_id, email, nom_complet, qualite, rapport_statut),
+    soutenance!soutenances_these_id_fkey (id, statut)
+`;
+
+const COLONNES_SEANCE = `
+    *,
+    these:these!soutenances_these_id_fkey (
+        id, numero_dossier, titre,
+        doctorant:profile!theses_doctorant_id_fkey (nom, prenom)
+    ),
+    salle:salle!soutenances_salle_id_fkey (id, numero, bloc, localisation)
+`;
+
+// Selon la relation, Supabase renvoie un objet ou un tableau
+const premier = (valeur) => (Array.isArray(valeur) ? valeur[0] : valeur) ?? null;
 
 // "09:30" -> 570
 function enMinutes(heure) {
@@ -22,110 +43,207 @@ function seChevauchent(a, b) {
 
 const clesMembre = (m) => [m.membre_id, m.email?.toLowerCase()].filter(Boolean);
 
-
+/** Thèses au jury validé, sans séance active et dont tous les rapports sont rendus. */
 export async function getThesesAPlanifier() {
-    const { data: theses, error: theseErr } = await getThesesByStatut('VALIDE');
-    if (theseErr) return { data: null, error: theseErr };
+    const theses = deballer(
+        await supabase().from(TABLES.THESE).select(COLONNES_THESE).eq('statut', 'VALIDE')
+    );
 
-    const resultat = (theses || []).filter((these) => {
-        const soutenance = these.soutenance?.[0] ?? these.soutenance ?? null;
-        if (soutenance && soutenance.statut !== 'ANNULEE') return false;
+    return (theses || []).filter((these) => {
+        const seance = premier(these.soutenance);
+        if (seance && seance.statut !== 'ANNULEE') return false;
 
-        const rapporteurs = (these.jury_member || []).filter(
-            (m) => m.qualite === 'RAPPORTEUR'
+        const rapporteurs = (these.jury_member || []).filter((m) => m.qualite === 'RAPPORTEUR');
+        return (
+            rapporteurs.length > 0 &&
+            rapporteurs.every((r) => ['FAVORABLE', 'RESERVES'].includes(r.rapport_statut))
         );
-        if (rapporteurs.length === 0) return false;
-
-        return rapporteurs.every((r) =>
-            ['FAVORABLE', 'DEFAVORABLE', 'RESERVES'].includes(r.rapport_statut)
-        ) && !rapporteurs.some((r) => r.rapport_statut === 'DEFAVORABLE');
     });
-
-    return { data: resultat, error: null };
 }
 
-
-export async function conflitSalle(soutenance, ignoreId = null) {
-    const { data, error } = await supabase().rpc(RPCS.VERIFIER_CONFLIT_SALLE, {
-        p_salle_id: soutenance.salle_id,
-        p_date: soutenance.date_soutenance,
-        p_heure_debut: soutenance.heure_debut,
-        p_duree_min: soutenance.duree_minutes ?? 180,
-        p_ignore_soutenance_id: ignoreId,
-    });
-
-    return { data, error };
+export async function listerSeances() {
+    return deballer(
+        await supabase()
+            .from(TABLES.SOUTENANCE)
+            .select(COLONNES_SEANCE)
+            .order('date_soutenance')
+            .order('heure_debut')
+    );
 }
 
+async function salleOccupee(seance, ignoreId) {
+    return deballer(
+        await supabase().rpc(RPCS.VERIFIER_CONFLIT_SALLE, {
+            p_salle_id: seance.salle_id,
+            p_date: seance.date_soutenance,
+            p_heure_debut: seance.heure_debut,
+            p_duree_min: seance.duree_minutes ?? 180,
+            p_ignore_soutenance_id: ignoreId,
+        })
+    );
+}
 
-export async function conflitsJury(soutenance, ignoreId = null) {
-    const { data: these, error: erreurThese } = await getTheseById(soutenance.these_id);
-    if (erreurThese || !these) {
-        return { data: null, error: erreurThese ?? new Error('Thèse introuvable') };
-    }
+/** Noms des membres du jury déjà pris par une autre séance au même moment. */
+async function membresOccupes(seance, ignoreId) {
+    const jury = deballer(
+        await supabase()
+            .from(TABLES.JURY_MEMBER)
+            .select('membre_id, email, nom_complet')
+            .eq('these_id', seance.these_id)
+    );
 
-    const { data: seances, error } = await supabase()
-        .from(TABLES.SOUTENANCE)
-        .select(
-            `id, heure_debut, duree_minutes,
-             these:these!soutenances_these_id_fkey (
-                 jury_member!jury_member_these_id_fkey (membre_id, email)
-             )`
-        )
-        .eq('date_soutenance', soutenance.date_soutenance)
-        .neq('statut', 'ANNULEE');
-
-    if (error) return { data: null, error };
+    const autres = deballer(
+        await supabase()
+            .from(TABLES.SOUTENANCE)
+            .select(
+                `id, heure_debut, duree_minutes,
+                 these:these!soutenances_these_id_fkey (
+                     jury_member!jury_member_these_id_fkey (membre_id, email)
+                 )`
+            )
+            .eq('date_soutenance', seance.date_soutenance)
+            .neq('statut', 'ANNULEE')
+    );
 
     const occupes = new Set(
-        seances
-            .filter((s) => s.id !== ignoreId && seChevauchent(soutenance, s))
+        autres
+            .filter((s) => s.id !== ignoreId && seChevauchent(seance, s))
             .flatMap((s) => (s.these?.jury_member || []).flatMap(clesMembre))
     );
 
-    const noms = (these.jury_member || [])
+    return jury
         .filter((m) => clesMembre(m).some((cle) => occupes.has(cle)))
         .map((m) => m.nom_complet);
-
-    return { data: noms, error: null };
 }
 
-
-
-export async function updatePlanification(id, changements) {
-    const { data: seance, error } = await updateSoutenance(id, { ...changements, statut: 'PLANIFIEE' })
-
-    if (error || !seance) return { data: null, error };
-
-    const { error: erreurThese } = await updateThese(seance.these_id, { statut: 'VALIDE' });
-
-    await supabase().from(TABLES.CONVOCATION).delete().eq('soutenance_id', id);
-
-    return { data: seance, error: erreurThese };
+export async function verifierCreneau(seance, ignoreId = null) {
+    const [salle, jury] = await Promise.all([
+        salleOccupee(seance, ignoreId),
+        membresOccupes(seance, ignoreId),
+    ]);
+    return { salleOccupee: salle === true, membresOccupes: jury };
 }
 
+async function exigerCreneauLibre(seance, ignoreId = null) {
+    const { salleOccupee: prise, membresOccupes: noms } = await verifierCreneau(seance, ignoreId);
 
-export async function annulerPlanification(id) {
-    const { data: seance, error } = await updateSoutenance(id, { statut: 'ANNULEE' })
-
-    if (error || !seance) 
-        return { data: null, error };
-
-    const { error: erreurThese } = await updateThese(seance.these_id, { statut: 'VALIDE' });
-
-    await supabase().from(TABLES.CONVOCATION).delete().eq('soutenance_id', id);
-
-    return { data: seance, error: erreurThese };
+    if (prise) throw createHttpError(409, 'Conflit de salle détecté sur ce créneau.');
+    if (noms.length) {
+        throw createHttpError(409, `Conflit d'emploi du temps du jury : ${noms.join(', ')}.`);
+    }
 }
 
+async function exigerSalleDisponible(salleId) {
+    const salle = deballer(
+        await supabase().from(TABLES.SALLE).select('id, est_active').eq('id', salleId).maybeSingle()
+    );
+    if (!salle) throw createHttpError(404, 'Salle introuvable.');
+    if (!salle.est_active) throw createHttpError(409, 'Cette salle est en maintenance.');
+}
 
+async function chargerSeance(id) {
+    const seance = deballer(
+        await supabase().from(TABLES.SOUTENANCE).select('*').eq('id', id).maybeSingle()
+    );
+    if (!seance) throw createHttpError(404, 'Soutenance introuvable.');
+    return seance;
+}
 
-export async function convoquerPlanification(id) {
-    const { data: seance, error } = await updateSoutenance(id, { statut: 'CONVOQUEE' })
+function exigerStatut(seance, statuts) {
+    if (!statuts.includes(seance.statut)) {
+        throw createHttpError(409, `Action impossible : la séance est au statut ${seance.statut}.`);
+    }
+}
 
-    if (error || !seance) return { data: null, error };
+async function majSeance(id, changements) {
+    return deballer(
+        await supabase()
+            .from(TABLES.SOUTENANCE)
+            .update(changements)
+            .eq('id', id)
+            .select()
+            .maybeSingle()
+    );
+}
 
-    const { error: erreurThese } = await updateThese(seance.these_id, { statut: 'CONVOQUE' });
+async function majThese(id, statut) {
+    deballer(await supabase().from(TABLES.THESE).update({ statut }).eq('id', id));
+}
 
-    return { data: seance, error: erreurThese };
+async function supprimerConvocations(soutenanceId) {
+    deballer(
+        await supabase().from(TABLES.CONVOCATION).delete().eq('soutenance_id', soutenanceId)
+    );
+}
+
+export async function planifier(donnees) {
+    const these = deballer(
+        await supabase()
+            .from(TABLES.THESE)
+            .select('id, statut')
+            .eq('id', donnees.these_id)
+            .maybeSingle()
+    );
+    if (!these) throw createHttpError(404, 'Thèse introuvable.');
+    if (these.statut !== 'VALIDE') {
+        throw createHttpError(409, 'Seule une thèse au jury validé peut être planifiée.');
+    }
+
+    const existante = deballer(
+        await supabase()
+            .from(TABLES.SOUTENANCE)
+            .select('id, statut')
+            .eq('these_id', donnees.these_id)
+            .maybeSingle()
+    );
+    if (existante && existante.statut !== 'ANNULEE') {
+        throw createHttpError(409, 'Une soutenance active existe déjà pour cette thèse.');
+    }
+
+    await exigerSalleDisponible(donnees.salle_id);
+    await exigerCreneauLibre(donnees);
+
+    // these_id est unique : on réutilise la ligne d'une séance annulée
+    if (existante) {
+        return majSeance(existante.id, { ...donnees, statut: 'PLANIFIEE' });
+    }
+
+    return deballer(
+        await supabase()
+            .from(TABLES.SOUTENANCE)
+            .insert({ ...donnees, statut: 'PLANIFIEE' })
+            .select()
+            .single()
+    );
+}
+
+export async function modifier(id, changements) {
+    const actuelle = await chargerSeance(id);
+    exigerStatut(actuelle, STATUTS_MODIFIABLES);
+
+    if (changements.salle_id) await exigerSalleDisponible(changements.salle_id);
+    await exigerCreneauLibre({ ...actuelle, ...changements }, id);
+
+    // Les convocations déjà émises ne sont plus valables
+    const seance = await majSeance(id, { ...changements, statut: 'PLANIFIEE' });
+    await majThese(seance.these_id, 'VALIDE');
+    await supprimerConvocations(id);
+    return seance;
+}
+
+export async function annuler(id) {
+    exigerStatut(await chargerSeance(id), STATUTS_MODIFIABLES);
+
+    const seance = await majSeance(id, { statut: 'ANNULEE' });
+    await majThese(seance.these_id, 'VALIDE');
+    await supprimerConvocations(id);
+    return seance;
+}
+
+export async function convoquer(id) {
+    exigerStatut(await chargerSeance(id), ['PLANIFIEE']);
+
+    const seance = await majSeance(id, { statut: 'CONVOQUEE' });
+    await majThese(seance.these_id, 'CONVOQUE');
+    return seance;
 }

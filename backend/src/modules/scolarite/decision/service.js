@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { getSupabaseClient } from '../../../config/supabase.js';
 import { BUCKETS, TABLES } from '../../../config/schema.js';
-import { uploaderFichier } from '../../../services/storage.js';
+import { creerUrlSignee, uploaderFichier } from '../../../services/storage.js';
 import { genererAttestationPdf } from '../../../utils/pdf.js';
 import { getAppUrl } from '../../../config/auth.js';
 
@@ -17,7 +17,7 @@ const COLONNES = `
     )
 `;
 
-function calculerEcheance(soutenance) {
+export function calculerEcheance(soutenance) {
     if (soutenance.echeance_corrections){
         return soutenance.echeance_corrections
     } 
@@ -115,4 +115,15 @@ export async function createAttestation(soutenance, userId) {
         .single();
 
     return { data, error }
+}
+
+/** Lien temporaire de téléchargement de l'attestation d'une soutenance. */
+export async function getUrlAttestation(soutenance) {
+    const attestation = [soutenance?.these?.attestation].flat()[0]
+    if (!attestation?.attestation_pdf_url) return null
+
+    return creerUrlSignee({
+        bucket: BUCKETS.DOCUMENTS_OFFICIELS,
+        chemin: attestation.attestation_pdf_url,
+    })
 }

@@ -1,5 +1,5 @@
 /** Faux client Supabase en mémoire, limité aux requêtes utilisées par les modules. */
-export function createMemorySupabase(seed = {}, files = {}) {
+export function createMemorySupabase(seed = {}, files = {}, rpcs = {}) {
     const state = structuredClone(seed);
     let compteur = 0;
     const horloge = () => new Date(Date.UTC(2026, 0, 1) + compteur * 1000).toISOString();
@@ -57,8 +57,17 @@ export function createMemorySupabase(seed = {}, files = {}) {
             update: (payload) => requete(table, 'update', payload),
             delete: () => requete(table, 'delete'),
         }),
+        rpc: async (nom, args) => ({ data: rpcs[nom]?.(args, state) ?? false, error: null }),
         storage: {
             from: (bucket) => ({
+                upload: async (path, contenu) => {
+                    files[`${bucket}/${path}`] = contenu;
+                    return { data: { path }, error: null };
+                },
+                createSignedUrl: async (path) => ({
+                    data: { signedUrl: `https://fichiers.test/${bucket}/${path}` },
+                    error: null,
+                }),
                 download: async (path) => {
                     const contenu = files[`${bucket}/${path}`];
                     return contenu

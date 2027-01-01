@@ -27,7 +27,8 @@ dotenv.config({
 export const app = express();
 
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY ?? '1', 10);
+app.set('trust proxy', Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 1);
 
 app.use(helmet());
 app.use(cookieParser());

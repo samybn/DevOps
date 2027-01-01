@@ -1,6 +1,7 @@
 import { getSupabaseClient } from '../../../config/supabase.js';
 import { RPCS, TABLES } from '../../../config/schema.js';
 import { getTheseById, getThesesByStatut, updateThese } from '../../these/service.js';
+import { updateSoutenance } from '../../soutenance/service.js'
 
 const supabase = () => getSupabaseClient();
 

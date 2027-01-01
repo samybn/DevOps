@@ -1,101 +1,122 @@
 import { useState } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { StatusBadge } from '@/components/ui/StatusBadge';
-import { Archive, Download, Search, FileCheck, CheckCircle } from 'lucide-react';
+import { Alert } from '@/components/ui/Feedback';
+import { useApi } from '@/hooks/useApi';
+import { useAction } from '@/hooks/useAction';
+import { apiFetch } from '@/lib/api';
+import { formatDate } from '@/lib/these';
+import { champ, nomComplet, type Personne } from '@/lib/scolarite';
+
+const BASE = '/api/scolarite/archives';
+
+interface TheseACloturer {
+  id: string;
+  numero_dossier: string;
+  titre: string;
+  doctorant: Personne | null;
+}
 
 interface ArchiveItem {
   id: string;
-  doctorant: string;
-  sujet: string;
-  directeur: string;
-  dateCloture: string;
-  ceristArchive: boolean;
-  taillePack: string;
+  date_cloture: string;
+  cerist_reference: string | null;
+  pack_taille: string;
+  these: (Omit<TheseACloturer, 'id'> & { directeur: Personne | null }) | null;
 }
 
-const archivesData: ArchiveItem[] = [
-  {
-    id: '1',
-    doctorant: 'Amira Benali',
-    sujet: 'Optimisation des réseaux de capteurs pour la surveillance environnementale',
-    directeur: 'Pr. Karim Haddad',
-    dateCloture: '21 novembre 2026',
-    ceristArchive: true,
-    taillePack: '28.4 Mo',
-  },
-  {
-    id: '0',
-    doctorant: 'Mourad Zidane',
-    sujet: 'Cryptographie post-quantique sur architectures matérielles dédiées',
-    directeur: 'Pr. Mohamed Touati',
-    dateCloture: '15 juin 2026',
-    ceristArchive: true,
-    taillePack: '34.1 Mo',
-  },
-];
-
 export function ScolariteArchives() {
-  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const aCloturer = useApi<TheseACloturer[]>(`${BASE}/theses-a-cloturer`);
+  const archives = useApi<ArchiveItem[]>(`${BASE}/recherche?q=${encodeURIComponent(q)}`);
+  const action = useAction(() => {
+    aCloturer.reload();
+    archives.reload();
+  });
 
-  const filtered = archivesData.filter((a) =>
-    `${a.doctorant} ${a.sujet} ${a.directeur}`.toLowerCase().includes(search.toLowerCase())
-  );
+  const cloturer = (theseId: string) => {
+    const reference = window.prompt('Référence CERIST (facultative). La clôture est définitive.');
+    if (reference === null) return;
+    action.run(
+      () =>
+        apiFetch(`${BASE}/cloturer/${theseId}`, {
+          method: 'POST',
+          body: JSON.stringify({ cerist_reference: reference || null }),
+        }),
+      'Thèse clôturée et pack d’archive généré.'
+    );
+  };
+
+  const modifierCerist = (a: ArchiveItem) => {
+    const reference = window.prompt('Référence CERIST', a.cerist_reference ?? '');
+    if (reference === null) return;
+    action.run(
+      () =>
+        apiFetch(`${BASE}/${a.id}/cerist`, {
+          method: 'PATCH',
+          body: JSON.stringify({ cerist_reference: reference || null }),
+        }),
+      'Référence enregistrée.'
+    );
+  };
+
+  const telecharger = (id: string) =>
+    action.run(async () => {
+      const { url } = await apiFetch<{ url: string }>(`${BASE}/${id}/telecharger`);
+      window.location.assign(url);
+    });
 
   return (
     <>
-      <div className="flex items-start justify-between w-full max-sm:flex-col max-sm:gap-4">
-        <div className="flex flex-col gap-2">
-          <span className="text-caption text-app-text-secondary tracking-wide uppercase">
-            Conservation & Dépôt légal
-          </span>
-          <h1 className="font-serif text-h1 text-app-text">Archives numériques des thèses</h1>
-          <p className="text-body text-app-text-secondary">
-            Consultez les dossiers complets des soutenances clôturées, certifiées et versées au dépôt légal universitaire.
-          </p>
-        </div>
-      </div>
+      <h1 className="font-serif text-h1 text-app-text">Archives numériques des thèses</h1>
+      <Alert message={action.error ?? aCloturer.error ?? archives.error} />
+      <Alert type="success" message={action.success} />
 
-      <Card className="gap-5">
-        <div className="flex items-center justify-between w-full max-sm:flex-col max-sm:items-start max-sm:gap-3">
-          <div className="flex items-center gap-3">
-            <Archive size={22} className="text-app-action" />
-            <h2 className="text-title text-app-text">Fonds des thèses archivées ({archivesData.length})</h2>
+      <Card className="gap-3 w-full">
+        <h2 className="text-title text-app-text">Dossiers à clôturer</h2>
+        {aCloturer.data?.length === 0 && <p className="text-caption">Aucun dossier prêt.</p>}
+        {aCloturer.data?.map((t) => (
+          <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 w-full">
+            <span className="text-body-sm">
+              {nomComplet(t.doctorant)} · {t.numero_dossier}
+            </span>
+            <Button size="sm" disabled={action.busy} onClick={() => cloturer(t.id)}>
+              Clôturer
+            </Button>
           </div>
+        ))}
+      </Card>
 
-          <div className="flex items-center gap-2 p-2 bg-app-nested rounded-field">
-            <Search size={16} className="text-app-text-secondary" />
-            <input
-              type="search"
-              placeholder="Rechercher une thèse archivée..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="bg-transparent outline-none text-caption text-app-text placeholder:text-app-text-secondary w-64"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col w-full divide-y divide-app-border text-body-sm">
-          {filtered.map((item) => (
-            <div key={item.id} className="flex items-center justify-between py-4 first:pt-0 last:pb-0 gap-4 max-sm:flex-col max-sm:items-start">
-              <div className="flex flex-col gap-1 min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-label text-app-text font-medium">{item.doctorant}</span>
-                  <span className="text-caption text-app-text-secondary">· Direction : {item.directeur}</span>
-                  <span className="text-tiny px-2 py-0.5 rounded-pill bg-status-soutenu-bg text-status-soutenu-text font-medium">
-                    CERIST archivé
-                  </span>
-                </div>
-                <p className="text-caption text-app-text-secondary line-clamp-1">{item.sujet}</p>
+      <Card className="gap-4 w-full">
+        <input
+          type="search"
+          aria-label="Rechercher une thèse archivée"
+          placeholder="Rechercher (dossier, titre, nom, CERIST)…"
+          maxLength={100}
+          className={champ}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <div className="flex flex-col w-full divide-y divide-app-border">
+          {archives.data?.map((a) => (
+            <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="flex flex-col gap-1">
+                <span className="text-label text-app-text">
+                  {nomComplet(a.these?.doctorant)} · Direction : {nomComplet(a.these?.directeur)}
+                </span>
+                <span className="text-caption text-app-text-secondary">{a.these?.titre}</span>
                 <span className="text-tiny text-app-text-secondary">
-                  Dossier clos le {item.dateCloture} · Archive scellée ({item.taillePack})
+                  Clos le {formatDate(a.date_cloture)} ·{' '}
+                  {(Number(a.pack_taille) / 1024 / 1024).toFixed(1)} Mo · CERIST :{' '}
+                  {a.cerist_reference ?? 'non renseignée'}
                 </span>
               </div>
-
-              <div className="flex items-center gap-3 shrink-0">
-                <StatusBadge status="clos" label="Clos" />
-                <Button variant="outline" size="sm" icon={<Download size={14} />}>
-                  Télécharger le pack complet (ZIP)
+              <div className="flex gap-2">
+                <Button variant="ghost" size="sm" disabled={action.busy} onClick={() => modifierCerist(a)}>
+                  CERIST
+                </Button>
+                <Button variant="outline" size="sm" disabled={action.busy} onClick={() => telecharger(a.id)}>
+                  Télécharger le pack (ZIP)
                 </Button>
               </div>
             </div>
@@ -105,4 +126,3 @@ export function ScolariteArchives() {
     </>
   );
 }
-

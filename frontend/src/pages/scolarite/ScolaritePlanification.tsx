@@ -1,185 +1,238 @@
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { CalendarDays, Clock, MapPin, AlertCircle, CheckCircle2, Building2 } from 'lucide-react';
+import { Alert } from '@/components/ui/Feedback';
+import { useApi } from '@/hooks/useApi';
+import { useAction } from '@/hooks/useAction';
+import { apiFetch } from '@/lib/api';
+import { formatDate } from '@/lib/these';
+import {
+  SEANCES,
+  champ,
+  nomComplet,
+  nomSalle,
+  type Salle,
+  type Seance,
+  type TheseAPlanifier,
+} from '@/lib/scolarite';
 
-interface Creneau {
-  id: string;
-  salle: string;
-  doctorant: string;
-  date: string;
-  heureDebut: string;
-  dureeMin: number;
+const BASE = '/api/scolarite/planification';
+const VIDE = { these_id: '', date_soutenance: '', heure_debut: '09:00', salle_id: '', duree_minutes: 180 };
+
+interface Verification {
+  salleOccupee: boolean;
+  membresOccupes: string[];
 }
 
-const planningExistant: Creneau[] = [
-  {
-    id: '1',
-    salle: 'Salle des thèses',
-    doctorant: 'Amira Benali',
-    date: '2026-11-18',
-    heureDebut: '09:00',
-    dureeMin: 180,
-  },
-  {
-    id: '2',
-    salle: 'Amphi A',
-    doctorant: 'Yacine Meziane',
-    date: '2026-11-24',
-    heureDebut: '14:00',
-    dureeMin: 180,
-  },
-];
-
 export function ScolaritePlanification() {
-  const [selectedThese, setSelectedThese] = useState('3');
-  const [date, setDate] = useState('2026-11-18');
-  const [heure, setHeure] = useState('09:00');
-  const [salle, setSalle] = useState('Salle des thèses');
+  const theses = useApi<TheseAPlanifier[]>(`${BASE}/theses-a-planifier`);
+  const salles = useApi<Salle[]>('/api/salles/actives');
+  const seances = useApi<Seance[]>(BASE);
 
-  // Conflict check simulation:
-  const conflitDetecte = date === '2026-11-18' && salle === 'Salle des thèses' && heure === '09:00';
+  const [form, setForm] = useState(VIDE);
+  const [edition, setEdition] = useState<Seance | null>(null);
+  const [verif, setVerif] = useState<Verification | null>(null);
+
+  const recharger = () => {
+    theses.reload();
+    seances.reload();
+  };
+  const action = useAction(recharger);
+
+  const complet = Boolean(form.these_id && form.date_soutenance && form.heure_debut && form.salle_id);
+
+  // Vérification des conflits à chaque changement de créneau
+  useEffect(() => {
+    setVerif(null);
+    if (!complet) return;
+    let actif = true;
+    apiFetch<Verification>(`${BASE}/verifier`, {
+      method: 'POST',
+      body: JSON.stringify({ ...form, soutenance_id: edition?.id }),
+    })
+      .then((v) => actif && setVerif(v))
+      .catch(() => actif && setVerif(null));
+    return () => {
+      actif = false;
+    };
+  }, [form, edition, complet]);
+
+  const conflit = Boolean(verif && (verif.salleOccupee || verif.membresOccupes.length));
+
+  const fermer = () => {
+    setForm(VIDE);
+    setEdition(null);
+  };
+
+  const modifier = (s: Seance) => {
+    setEdition(s);
+    setForm({
+      these_id: s.these_id,
+      date_soutenance: s.date_soutenance,
+      heure_debut: s.heure_debut.slice(0, 5),
+      salle_id: s.salle_id ?? '',
+      duree_minutes: s.duree_minutes,
+    });
+  };
+
+  const enregistrer = async (e: FormEvent) => {
+    e.preventDefault();
+    const { these_id, ...creneau } = form;
+    const ok = await action.run(
+      () =>
+        apiFetch(edition ? `${BASE}/${edition.id}` : BASE, {
+          method: edition ? 'PATCH' : 'POST',
+          body: JSON.stringify(edition ? creneau : { these_id, ...creneau }),
+        }),
+      'Planification enregistrée.'
+    );
+    if (ok) fermer();
+  };
+
+  const annuler = (s: Seance) => {
+    if (!window.confirm('Annuler cette séance ? Les convocations seront supprimées.')) return;
+    action.run(() => apiFetch(`${BASE}/${s.id}`, { method: 'DELETE' }), 'Séance annulée.');
+  };
 
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <span className="text-caption text-app-text-secondary tracking-wide uppercase">
-          Organisation logistique
-        </span>
-        <h1 className="font-serif text-h1 text-app-text">Planification des soutenances</h1>
-        <p className="text-body text-app-text-secondary">
-          Programmez les séances de soutenance avec contrôle automatique des chevauchements de salles et de jurys.
-        </p>
-      </div>
+      <h1 className="font-serif text-h1 text-app-text">Planification des soutenances</h1>
+      <Alert message={action.error ?? theses.error ?? salles.error ?? seances.error} />
+      <Alert type="success" message={action.success} />
 
-      <div className="grid grid-cols-3 gap-6 max-lg:grid-cols-1">
-        {/* Planning form */}
-        <div className="col-span-2 flex flex-col gap-6 max-lg:col-span-1">
-          <Card className="gap-6">
-            <h2 className="text-title text-app-text">Programmer une soutenance</h2>
-
-            <div className="flex flex-col gap-4 w-full">
-              {/* Select candidate */}
-              <div className="flex flex-col gap-2">
-                <label className="text-label text-app-text">Dossier de thèse prêt pour planification</label>
-                <select
-                  value={selectedThese}
-                  onChange={(e) => setSelectedThese(e.target.value)}
-                  className="w-full p-3 bg-app-surface rounded-field border border-app-border text-body-sm text-app-text outline-none focus:border-app-action"
-                >
-                  <option value="3">Inès Boudiaf — Valorisation des ressources hydriques (Jury validé)</option>
-                  <option value="1">Amira Benali — Optimisation des réseaux de capteurs (Jury validé)</option>
-                  <option value="2">Yacine Meziane — Apprentissage profond (Jury validé)</option>
-                </select>
-              </div>
-
-              {/* Date, Time, Room */}
-              <div className="grid grid-cols-3 gap-4 max-sm:grid-cols-1">
-                <div className="flex flex-col gap-2">
-                  <label className="text-label text-app-text">Date de soutenance</label>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="p-3 bg-app-surface rounded-field border border-app-border text-body-sm text-app-text outline-none focus:border-app-action"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <label className="text-label text-app-text">Heure de début</label>
-                  <input
-                    type="time"
-                    value={heure}
-                    onChange={(e) => setHeure(e.target.value)}
-                    className="p-3 bg-app-surface rounded-field border border-app-border text-body-sm text-app-text outline-none focus:border-app-action"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <label className="text-label text-app-text">Salle de soutenance</label>
-                  <select
-                    value={salle}
-                    onChange={(e) => setSalle(e.target.value)}
-                    className="p-3 bg-app-surface rounded-field border border-app-border text-body-sm text-app-text outline-none focus:border-app-action"
-                  >
-                    <option value="Salle des thèses">Salle des thèses (Cap. 60)</option>
-                    <option value="Amphi A">Amphithéâtre A (Cap. 200)</option>
-                    <option value="Salle 204">Salle 204 (Cap. 35)</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Conflict detection banner */}
-            {conflitDetecte ? (
-              <div className="flex items-start gap-3 p-4 bg-decision-ajourne-bg text-decision-ajourne-text rounded-field w-full">
-                <AlertCircle size={20} className="shrink-0 mt-0.5" />
-                <div className="flex flex-col">
-                  <span className="text-label font-semibold">Conflit de réservation détecté !</span>
-                  <span className="text-caption">
-                    La <strong>Salle des thèses</strong> est déjà réservée le 18 novembre 2026 de 09:00 à 12:00 pour la soutenance d'Amira Benali. Veuillez sélectionner un autre créneau ou une autre salle.
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 p-3 bg-decision-admis-bg text-decision-admis-text rounded-field text-caption font-medium">
-                <CheckCircle2 size={18} />
-                <span>Créneau disponible. Aucun chevauchement de salle ni de membre de jury.</span>
-              </div>
-            )}
-
-            <div className="flex justify-end w-full">
-              <Button variant="primary" disabled={conflitDetecte}>
-                Valider et enregistrer la planification
-              </Button>
-            </div>
-          </Card>
-
-          {/* Occupancy list */}
-          <Card className="gap-4">
-            <h3 className="text-title text-app-text">Séances déjà planifiées</h3>
-            <div className="flex flex-col w-full divide-y divide-app-border text-body-sm">
-              {planningExistant.map((p) => (
-                <div key={p.id} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
-                  <div className="flex flex-col">
-                    <span className="font-medium text-app-text">{p.doctorant}</span>
-                    <span className="text-caption text-app-text-secondary">
-                      {p.salle} · {p.date} à {p.heureDebut} ({p.dureeMin} min)
-                    </span>
-                  </div>
-                  <StatusBadge status="convoque" label="Réservé" />
-                </div>
+      <Card className="gap-4 w-full">
+        <h2 className="text-title text-app-text">
+          {edition ? `Modifier : ${nomComplet(edition.these?.doctorant)}` : 'Programmer une soutenance'}
+        </h2>
+        <form onSubmit={enregistrer} className="flex flex-col gap-4 w-full">
+          {!edition && (
+            <select
+              required
+              aria-label="Dossier de thèse"
+              className={champ}
+              value={form.these_id}
+              onChange={(e) => setForm({ ...form, these_id: e.target.value })}
+            >
+              <option value="">— Choisir une thèse à planifier —</option>
+              {theses.data?.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {nomComplet(t.doctorant)} · {t.numero_dossier} · {t.titre}
+                </option>
               ))}
-            </div>
-          </Card>
-        </div>
+            </select>
+          )}
+          <div className="grid grid-cols-4 gap-4 max-sm:grid-cols-1">
+            <input
+              required
+              type="date"
+              aria-label="Date de soutenance"
+              className={champ}
+              value={form.date_soutenance}
+              onChange={(e) => setForm({ ...form, date_soutenance: e.target.value })}
+            />
+            <input
+              required
+              type="time"
+              aria-label="Heure de début"
+              className={champ}
+              value={form.heure_debut}
+              onChange={(e) => setForm({ ...form, heure_debut: e.target.value })}
+            />
+            <input
+              required
+              type="number"
+              min={60}
+              max={480}
+              step={15}
+              aria-label="Durée en minutes"
+              className={champ}
+              value={form.duree_minutes}
+              onChange={(e) => setForm({ ...form, duree_minutes: Number(e.target.value) })}
+            />
+            <select
+              required
+              aria-label="Salle"
+              className={champ}
+              value={form.salle_id}
+              onChange={(e) => setForm({ ...form, salle_id: e.target.value })}
+            >
+              <option value="">— Salle —</option>
+              {salles.data?.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {nomSalle(s)} ({s.capacite} pl.)
+                </option>
+              ))}
+            </select>
+          </div>
 
-        {/* Sidebar rooms info */}
-        <div className="flex flex-col gap-6">
-          <Card className="gap-3">
-            <div className="flex items-center gap-2 text-label text-app-text">
-              <Building2 size={18} className="text-app-action" />
-              <span>Salles académiques</span>
+          {verif?.salleOccupee && <Alert message="La salle est déjà réservée sur ce créneau." />}
+          {verif && verif.membresOccupes.length > 0 && (
+            <Alert message={`Jury indisponible : ${verif.membresOccupes.join(', ')}.`} />
+          )}
+          {verif && !conflit && <Alert type="success" message="Créneau disponible." />}
+
+          <div className="flex justify-end gap-2">
+            {edition && (
+              <Button variant="ghost" onClick={fermer}>
+                Abandonner
+              </Button>
+            )}
+            <Button type="submit" disabled={action.busy || conflit || !complet}>
+              {edition ? 'Enregistrer les modifications' : 'Planifier'}
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <Card className="gap-4 w-full">
+        <h2 className="text-title text-app-text">Séances</h2>
+        <div className="flex flex-col w-full divide-y divide-app-border text-body-sm">
+          {seances.data?.map((s) => (
+            <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="flex flex-col">
+                <span className="font-medium text-app-text">{nomComplet(s.these?.doctorant)}</span>
+                <span className="text-caption text-app-text-secondary">
+                  {formatDate(s.date_soutenance)} à {s.heure_debut.slice(0, 5)} · {nomSalle(s.salle)}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={SEANCES[s.statut].badge} label={SEANCES[s.statut].label} />
+                {s.statut === 'PLANIFIEE' && (
+                  <Button
+                    size="sm"
+                    disabled={action.busy}
+                    onClick={() =>
+                      action.run(
+                        () => apiFetch(`${BASE}/${s.id}/convoquer`, { method: 'POST' }),
+                        'Séance convoquée.'
+                      )
+                    }
+                  >
+                    Convoquer
+                  </Button>
+                )}
+                {(s.statut === 'PLANIFIEE' || s.statut === 'CONVOQUEE') && (
+                  <>
+                    <Button variant="outline" size="sm" onClick={() => modifier(s)}>
+                      Modifier
+                    </Button>
+                    <Button variant="ghost" size="sm" disabled={action.busy} onClick={() => annuler(s)}>
+                      Annuler
+                    </Button>
+                  </>
+                )}
+                {s.statut !== 'ANNULEE' && s.statut !== 'PLANIFIEE' && (
+                  <Link to={`/scolarite/soutenance/${s.id}/deroulement`}>
+                    <Button variant="ghost" size="sm">Déroulement →</Button>
+                  </Link>
+                )}
+              </div>
             </div>
-            <div className="flex flex-col gap-2.5 text-caption text-app-text-secondary">
-              <div className="flex justify-between py-1 border-b border-app-border">
-                <span>Salle des thèses</span>
-                <span className="text-app-text font-medium">Bât. Info · 60 pl.</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-app-border">
-                <span>Amphithéâtre A</span>
-                <span className="text-app-text font-medium">Bât. Central · 200 pl.</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span>Salle 204</span>
-                <span className="text-app-text font-medium">Bât. Recherche · 35 pl.</span>
-              </div>
-            </div>
-          </Card>
+          ))}
         </div>
-      </div>
+      </Card>
     </>
   );
 }
-

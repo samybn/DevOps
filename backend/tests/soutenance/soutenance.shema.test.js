@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSoutenanceSchema, updateSoutenanceSchema, idParamSchema } from '../src/validators/soutenanceSchema.js';
+import { createSoutenanceSchema, updateSoutenanceSchema, idParamSchema } from '../../src/validators/soutenanceSchema.js';
 
 const soutenance = {
     these_id: '33333333-3333-3333-3333-333333333301',

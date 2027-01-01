@@ -20,19 +20,21 @@ function normaliserDestinataires(to) {
 /**
  * Détermine le fournisseur e-mail actif selon les variables d'environnement.
  * - EMAIL_PROVIDER='mock' -> force le mode simulation (console)
- * - EMAIL_PROVIDER='resend' ou RESEND_API_KEY définie -> utilise l'API HTTP Resend
+ * - EMAIL_PROVIDER='sendio' ou SENDIO_API_KEY définie -> utilise l'API HTTP send.io
  * - Sinon -> mode mock (permet de développer et tester avant de choisir un fournisseur)
  */
 export function getEmailProvider() {
     const force = String(process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
     if (force === 'mock') return 'mock';
-    if (force === 'resend') return 'resend';
-    if (process.env.RESEND_API_KEY) return 'resend';
+    if (force === 'sendio') return 'sendio';
+    // Toute autre valeur explicite (ex. ancienne valeur 'resend') est signalée à l'envoi
+    if (force) return force;
+    if (process.env.SENDIO_API_KEY) return 'sendio';
     return 'mock';
 }
 
 /**
- * Envoie un e-mail via le fournisseur configuré (Resend HTTP ou simulation locale).
+ * Envoie un e-mail via le fournisseur configuré (send.io HTTP ou simulation locale).
  * Aucune dépendance npm supplémentaire requise : compatible Node 22+.
  */
 export async function envoyerEmail(
@@ -69,11 +71,11 @@ export async function envoyerEmail(
         };
     }
 
-    if (provider === 'resend') {
-        const apiKey = options.apiKey || process.env.RESEND_API_KEY;
+    if (provider === 'sendio') {
+        const apiKey = options.apiKey || process.env.SENDIO_API_KEY;
         if (!apiKey) {
             throw new Error(
-                'RESEND_API_KEY manquante pour envoyer des e-mails via Resend.'
+                'SENDIO_API_KEY manquante pour envoyer des e-mails via send.io.'
             );
         }
 
@@ -88,7 +90,7 @@ export async function envoyerEmail(
             ...(attachments.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content })) } : {}),
         };
 
-        const response = await fetchFn('https://api.resend.com/emails', {
+        const response = await fetchFn('https://api.send.io/emails', {
             method: 'POST',
             headers: {
                 Authorization: `Bearer ${apiKey}`,
@@ -100,13 +102,13 @@ export async function envoyerEmail(
         const body = await response.json().catch(() => ({}));
         if (!response.ok) {
             throw new Error(
-                `Échec envoi e-mail Resend (${response.status}) : ${body?.message || 'Erreur inconnue'}`
+                `Échec envoi e-mail send.io (${response.status}) : ${body?.message || 'Erreur inconnue'}`
             );
         }
 
         return {
             ok: true,
-            provider: 'resend',
+            provider: 'sendio',
             messageId: body?.id || null,
             to: destinataires,
         };

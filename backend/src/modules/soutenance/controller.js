@@ -56,7 +56,7 @@ const SoutenanceController = {
         const { id } = validate(idParamSchema, req.params)
         const changements = validate(updateSoutenanceSchema, req.body)
 
-        const { data, error } = await updateSoutenance(req.params.id, changements);
+        const { data, error } = await updateSoutenance(id, changements);
         if (error) {
             if (error.code === '23505') {
                 return res.status(409).json({ error: 'Une soutenance existe déjà pour cette thèse' });

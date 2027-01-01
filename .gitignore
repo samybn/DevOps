@@ -7,6 +7,7 @@ node_modules/
 dist/
 build/
 .output/
+frontend/tsconfig.tsbuildinfo
 
 # Environment variables
 .env
@@ -36,6 +37,7 @@ Thumbs.db
 REPARTITION_TACHES.md
 context.md
 PLAN_MEMBRE_1.md
+RESTE_A_FAIRE.md
 
 
 

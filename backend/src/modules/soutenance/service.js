@@ -1,7 +1,7 @@
-import { getSupabaseClient } from '../config/supabase.js';
+import { getSupabaseClient } from '../../config/supabase.js';
 
 const TABLE = 'soutenance';
-const supabase = getSupabaseClient()
+const supabase = () => getSupabaseClient()
 
 // La soutenance + sa these + sa salle
 const COLONNES = `
@@ -12,7 +12,7 @@ const COLONNES = `
 
 // par date et heure
 export async function getAllSoutenances() {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .select(COLONNES)
         .order('date_soutenance')
@@ -22,7 +22,7 @@ export async function getAllSoutenances() {
 }
 
 export async function getSoutenanceById(id) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .select(COLONNES)
         .eq('id', id)
@@ -32,7 +32,7 @@ export async function getSoutenanceById(id) {
 }
 
 export async function createSoutenance(soutenance) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .insert(soutenance)
         .select()
@@ -42,7 +42,7 @@ export async function createSoutenance(soutenance) {
 }
 
 export async function updateSoutenance(id, changements) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .update(changements)
         .eq('id', id)
@@ -53,7 +53,7 @@ export async function updateSoutenance(id, changements) {
 }
 
 export async function deleteSoutenance(id) {
-    const { data, error } = await supabase
+    const { data, error } = await supabase()
         .from(TABLE)
         .delete()
         .eq('id', id)
@@ -61,4 +61,14 @@ export async function deleteSoutenance(id) {
         .maybeSingle();
 
     return { data, error };
+}
+
+export async function getSoutenanceByThese(these) {
+    const { data, error } = await supabase()
+        .from(TABLE)
+        .select(COLONNES)
+        .eq('these_id', these)
+        .maybeSingle();
+
+    return { data, error }
 }

@@ -1,8 +1,8 @@
 import {
-    getAllSoutenances, getSoutenanceById, createSoutenance, updateSoutenance, deleteSoutenance
-} from "../services/soutenanceService.js"
-import { validate } from "../utils/validate.js";
-import {idParamSchema , createSoutenanceSchema , updateSoutenanceSchema} from '../validators/soutenanceSchema.js'
+    getAllSoutenances, getSoutenanceById, createSoutenance, updateSoutenance, deleteSoutenance, getSoutenanceByThese
+} from "./service.js"
+import { validate } from "../../utils/validate.js";
+import {idParamSchema , createSoutenanceSchema , updateSoutenanceSchema} from '../../validators/soutenanceSchema.js'
 
 
 
@@ -92,7 +92,22 @@ const SoutenanceController = {
         }
 
         res.sendStatus(204);
-    }
+    },
+
+    getByThese: async (req, res) => {
+        const { these } = validate(idParamSchema, req.query)
+        const { data, error } = await getSoutenanceByThese(these);
+        if (error) {
+            throw error;
+        }
+        if (!data) {
+            return res.status(404).json({ error: 'Soutenance introuvable' });
+        }
+
+        res.status(200).json(data);
+    },
+
+    
 };
 
 export default SoutenanceController

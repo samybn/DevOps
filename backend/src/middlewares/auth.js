@@ -9,9 +9,25 @@ import { COLUMNS, TABLES } from '../config/schema.js';
 import { getSupabaseClient } from '../config/supabase.js';
 import { createHttpError } from '../utils/httpError.js';
 
+const PREF_TOKENS_VALID_AFTER = 'tokens_valid_after_ms';
+
+function sanitizePreferences(raw) {
+    if (!raw || typeof raw !== 'object') {
+        return {
+            notifications: true,
+            langue: 'fr',
+            theme: 'clair',
+        };
+    }
+    const clean = { ...raw };
+    delete clean[PREF_TOKENS_VALID_AFTER];
+    return clean;
+}
+
 /**
  * Formate un profil Supabase pour req.user et les réponses API.
- * Expose `hdr` à partir de la colonne exacte `habiliation_diriger_rech`.
+ * Expose `hdr` à partir de la colonne exacte `habiliation_diriger_rech`
+ * et masque les métadonnées internes de révocation de session.
  */
 export function mapProfileToUser(profile) {
     if (!profile) return null;
@@ -30,11 +46,7 @@ export function mapProfileToUser(profile) {
         date_naissance: profile.date_naissance,
         telephone: profile.telephone || null,
         actif: Boolean(profile.actif),
-        preferences: profile.preferences || {
-            notifications: true,
-            langue: 'fr',
-            theme: 'clair',
-        },
+        preferences: sanitizePreferences(profile.preferences),
         updated_at: profile.updated_at || null,
     };
 }
@@ -47,6 +59,7 @@ export function signSessionToken(user, options = {}) {
             role: user.role,
             email: user.email,
             typ: 'session',
+            tv: options.issuedAtMs ?? Date.now(),
         },
         secret,
         {
@@ -69,6 +82,67 @@ export function extractSessionToken(req) {
     }
 
     return null;
+}
+
+/**
+ * Révoque côté serveur les sessions actives d'un utilisateur lors du logout
+ * (sans migration BDD : stocke un horodatage minimal dans profile.preferences).
+ */
+export async function revokerSessionsDepuisToken(
+    token,
+    { supabaseClient, jwtSecret, nowMs = Date.now() } = {}
+) {
+    if (!token) return { revoked: false };
+
+    let payload;
+    try {
+        const secret = jwtSecret || getJwtSecret();
+        payload = jwt.verify(token, secret, { issuer: JWT_ISSUER });
+    } catch {
+        return { revoked: false };
+    }
+
+    if (payload?.typ !== 'session' || !payload?.sub) {
+        return { revoked: false };
+    }
+
+    try {
+        const supabase = supabaseClient || getSupabaseClient();
+        const { data: profile, error: readErr } = await supabase
+            .from(TABLES.PROFILE)
+            .select('preferences')
+            .eq('id', payload.sub)
+            .maybeSingle();
+
+        if (readErr || !profile) {
+            return { revoked: false };
+        }
+
+        const nextPrefs = {
+            ...(profile.preferences && typeof profile.preferences === 'object'
+                ? profile.preferences
+                : {}),
+            [PREF_TOKENS_VALID_AFTER]: nowMs,
+        };
+
+        const { error: updateErr } = await supabase
+            .from(TABLES.PROFILE)
+            .update({
+                preferences: nextPrefs,
+                updated_at: new Date(nowMs).toISOString(),
+            })
+            .eq('id', payload.sub);
+
+        if (updateErr) {
+            console.warn('Révocation session non persistée :', updateErr.message);
+            return { revoked: false };
+        }
+
+        return { revoked: true, userId: payload.sub };
+    } catch (err) {
+        console.warn('Révocation session ignorée :', err.message);
+        return { revoked: false };
+    }
 }
 
 /**
@@ -114,6 +188,20 @@ export function createRequireAuth({ supabaseClient, jwtSecret } = {}) {
                 throw createHttpError(
                     403,
                     'Votre compte a été désactivé par l’administration.'
+                );
+            }
+
+            const validAfterMs = Number(profile.preferences?.[PREF_TOKENS_VALID_AFTER]);
+            const tokenIssuedMs =
+                typeof payload.tv === 'number'
+                    ? payload.tv
+                    : typeof payload.iat === 'number'
+                      ? payload.iat * 1000
+                      : 0;
+            if (Number.isFinite(validAfterMs) && validAfterMs > 0 && tokenIssuedMs < validAfterMs) {
+                throw createHttpError(
+                    401,
+                    'Session expirée ou déconnectée. Veuillez vous reconnecter.'
                 );
             }
 

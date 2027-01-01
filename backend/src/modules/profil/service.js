@@ -62,6 +62,8 @@ export async function modifierMonProfil(
         }
     }
 
+    const supabase = supabaseClient || getSupabaseClient();
+
     if (
         payload.preferences &&
         typeof payload.preferences === 'object' &&
@@ -76,8 +78,16 @@ export async function modifierMonProfil(
                 'La préférence notifications doit être un booléen.'
             );
         }
+        // Lire les préférences brutes en BDD pour préserver les métadonnées internes (ex. révocation de session)
+        const { data: existingProfile } = await supabase
+            .from(TABLES.PROFILE)
+            .select('preferences')
+            .eq('id', currentUser.id)
+            .maybeSingle();
         updates.preferences = {
-            ...(currentUser.preferences || {}),
+            ...(existingProfile?.preferences && typeof existingProfile.preferences === 'object'
+                ? existingProfile.preferences
+                : currentUser.preferences || {}),
             notifications: payload.preferences.notifications,
         };
     }
@@ -88,7 +98,6 @@ export async function modifierMonProfil(
 
     updates.updated_at = new Date().toISOString();
 
-    const supabase = supabaseClient || getSupabaseClient();
     const { data, error } = await supabase
         .from(TABLES.PROFILE)
         .update(updates)

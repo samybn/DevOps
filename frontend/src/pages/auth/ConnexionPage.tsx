@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Mail, Eye, EyeOff, LogIn, AlertCircle, Calendar } from 'lucide-react';
+import { Mail, Eye, EyeOff, LogIn, AlertCircle, Calendar, UserPlus } from 'lucide-react';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -70,7 +70,7 @@ export function ConnexionPage() {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.currentTarget.value)}
-          placeholder="prenom.nom@univ-demo.dz"
+          placeholder="ex. prenom.nom@gmail.com"
           icon={<Mail size={20} />}
         />
 
@@ -114,16 +114,26 @@ export function ConnexionPage() {
       </form>
 
       <hr className="w-full border-0 h-px bg-app-border" />
-      <div className="flex flex-col gap-2 w-full">
-        <p className="text-caption text-app-text-secondary">
-          Vous n&apos;avez pas encore de compte ?{' '}
-          <Link to="/demande-compte" className="text-app-link font-medium">
-            Demander un compte →
-          </Link>
-        </p>
-        <p className="text-tiny text-app-text-secondary">
-          L&apos;administrateur validera votre demande et vous transmettra vos accès.
-        </p>
+      <div className="flex flex-col gap-3 w-full">
+        <div className="flex flex-col gap-1">
+          <p className="text-label text-app-text">
+            Vous n&apos;avez pas encore de compte ?
+          </p>
+          <p className="text-tiny text-app-text-secondary">
+            Déposez une demande d&apos;accès : l&apos;administrateur la validera et activera votre compte.
+          </p>
+        </div>
+        <Link to="/demande-compte" className="w-full">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="w-full"
+            icon={<UserPlus size={20} />}
+          >
+            Demander un compte
+          </Button>
+        </Link>
       </div>
     </AuthLayout>
   );

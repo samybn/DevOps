@@ -21,7 +21,7 @@ export function AppLayout({ role }: AppLayoutProps) {
           <Outlet />
         </div>
         <footer className="flex items-center justify-between px-8 py-4">
-          <span className="text-caption text-app-text-secondary">Université de Démonstration</span>
+          <span className="text-caption text-app-text-secondary">Université Abderrahmane Mira</span>
           <span className="text-caption text-app-text-secondary">Confidentialité · Assistance</span>
         </footer>
       </div>

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Check, LogOut, Search, Settings } from 'lucide-react';
+import { ArrowRight, Bell, Check, LogOut, Search, Settings } from 'lucide-react';
 import { Avatar } from '../ui/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -8,11 +8,58 @@ import {
   getUserInitials,
   ROLE_LABELS,
   type NotificationItem,
+  type UserRole,
 } from '@/lib/api';
 
 interface HeaderProps {
   breadcrumb: string;
 }
+
+interface SearchLink {
+  label: string;
+  section: string;
+  to: string;
+}
+
+const SEARCH_LINKS_BY_ROLE: Record<UserRole, SearchLink[]> = {
+  doctorant: [
+    { label: 'Tableau de bord', section: 'Doctorant', to: '/doctorant' },
+    { label: 'Ma thèse', section: 'Doctorant', to: '/doctorant/these' },
+    { label: 'Dépôt du manuscrit', section: 'Doctorant', to: '/doctorant/manuscrit' },
+    { label: 'Jury et convocation', section: 'Doctorant', to: '/doctorant/jury' },
+    { label: 'Décision et corrections', section: 'Doctorant', to: '/doctorant/decision' },
+    { label: 'Attestation', section: 'Doctorant', to: '/doctorant/attestation' },
+  ],
+  directeur: [
+    { label: 'Mes doctorants', section: 'Direction', to: '/directeur/doctorants' },
+  ],
+  departement: [
+    { label: 'Validations de jurys', section: 'Département', to: '/departement/validations' },
+  ],
+  jury: [
+    { label: 'Mes commissions de thèse', section: 'Jury', to: '/jury/theses' },
+  ],
+  scolarite: [
+    { label: 'Tableau de bord', section: 'Scolarité', to: '/scolarite' },
+    { label: 'Planification', section: 'Scolarité', to: '/scolarite/planification' },
+    { label: 'Convocations', section: 'Scolarité', to: '/scolarite/convocations' },
+    { label: 'Décisions', section: 'Scolarité', to: '/scolarite/decisions' },
+    { label: 'Archives', section: 'Scolarité', to: '/scolarite/archives' },
+  ],
+  admin: [
+    { label: 'Utilisateurs', section: 'Administration', to: '/admin/utilisateurs' },
+    { label: 'Règles du jury', section: 'Administration', to: '/admin/regles-jury' },
+    { label: 'Salles', section: 'Administration', to: '/admin/salles' },
+    { label: 'Supervision', section: 'Administration', to: '/admin/supervision' },
+    { label: 'Statistiques', section: 'Administration', to: '/admin/statistiques' },
+  ],
+};
+
+const COMMON_SEARCH_LINKS: SearchLink[] = [
+  { label: 'Mon profil & paramètres', section: 'Compte', to: '/profil' },
+  { label: 'Agenda public des soutenances', section: 'Public', to: '/agenda' },
+  { label: 'Vérifier une attestation', section: 'Public', to: '/verification' },
+];
 
 function formatRelativeDate(iso: string): string {
   const date = new Date(iso);
@@ -35,6 +82,22 @@ export function Header({ breadcrumb }: HeaderProps) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loadingNotifs, setLoadingNotifs] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const searchResults = useMemo(() => {
+    const base = user
+      ? [...SEARCH_LINKS_BY_ROLE[user.role], ...COMMON_SEARCH_LINKS]
+      : COMMON_SEARCH_LINKS;
+    const clean = query.trim().toLowerCase();
+    if (!clean) return base;
+    return base.filter((item) =>
+      `${item.label} ${item.section}`.toLowerCase().includes(clean)
+    );
+  }, [query, user]);
 
   const loadNotifications = async () => {
     if (!user) return;
@@ -59,6 +122,22 @@ export function Header({ breadcrumb }: HeaderProps) {
   }, [user?.id]);
 
   useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        setSearchOpen(true);
+      } else if (event.key === 'Escape') {
+        setSearchOpen(false);
+        setOpenNotifs(false);
+        searchInputRef.current?.blur();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
         dropdownRef.current &&
@@ -66,18 +145,38 @@ export function Header({ breadcrumb }: HeaderProps) {
       ) {
         setOpenNotifs(false);
       }
+      if (
+        searchRef.current &&
+        !searchRef.current.contains(event.target as Node)
+      ) {
+        setSearchOpen(false);
+      }
     };
-    if (openNotifs) {
+    if (openNotifs || searchOpen) {
       document.addEventListener('mousedown', handleClickOutside);
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [openNotifs]);
+  }, [openNotifs, searchOpen]);
 
   const handleToggleNotifs = () => {
     const nextState = !openNotifs;
     setOpenNotifs(nextState);
     if (nextState) {
+      setSearchOpen(false);
       loadNotifications();
+    }
+  };
+
+  const handleSelectSearch = (to: string) => {
+    setQuery('');
+    setSearchOpen(false);
+    navigate(to);
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && searchResults.length > 0) {
+      e.preventDefault();
+      handleSelectSearch(searchResults[0]!.to);
     }
   };
 
@@ -115,17 +214,61 @@ export function Header({ breadcrumb }: HeaderProps) {
     <header className="flex min-h-20 items-center gap-4 px-8 py-4 bg-app-surface border-b border-app-border">
       <div className="flex-1 text-caption text-app-text-secondary">{breadcrumb}</div>
 
-      {/* Search */}
-      <label className="flex w-[220px] h-10 items-center gap-2 px-3 bg-app-nested rounded-field max-md:hidden">
-        <Search size={16} className="text-app-text-secondary shrink-0" />
-        <input
-          type="search"
-          placeholder="Rechercher…"
-          aria-label="Rechercher"
-          className="flex-1 min-w-0 bg-transparent outline-none text-caption text-app-text placeholder:text-app-text-secondary"
-        />
-        <span className="text-caption text-app-text-secondary whitespace-nowrap">⌘ K</span>
-      </label>
+      {/* Quick navigation search (Ctrl/⌘ K) */}
+      <div className="relative max-md:hidden" ref={searchRef}>
+        <label className="flex w-[240px] h-10 items-center gap-2 px-3 bg-app-nested rounded-field focus-within:ring-1 focus-within:ring-app-action">
+          <Search size={16} className="text-app-text-secondary shrink-0" />
+          <input
+            ref={searchInputRef}
+            type="search"
+            value={query}
+            onFocus={() => setSearchOpen(true)}
+            onChange={(e) => {
+              setQuery(e.currentTarget.value);
+              setSearchOpen(true);
+            }}
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Aller à une page…"
+            aria-label="Rechercher une page"
+            className="flex-1 min-w-0 bg-transparent outline-none text-caption text-app-text placeholder:text-app-text-secondary"
+          />
+          <kbd className="text-[11px] text-app-text-secondary whitespace-nowrap font-sans">
+            ⌘K
+          </kbd>
+        </label>
+
+        {searchOpen && (
+          <div className="absolute right-0 mt-2 w-72 bg-app-surface border border-app-border rounded-card shadow-lg z-50 overflow-hidden">
+            {searchResults.length === 0 ? (
+              <div className="p-4 text-center text-caption text-app-text-secondary">
+                Aucune page trouvée pour « {query} ».
+              </div>
+            ) : (
+              <ul className="max-h-72 overflow-y-auto py-1 divide-y divide-app-border/50">
+                {searchResults.map((item) => (
+                  <li key={item.to}>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSearch(item.to)}
+                      className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-app-nested transition-colors"
+                    >
+                      <span className="flex flex-col min-w-0">
+                        <span className="text-caption font-medium text-app-text truncate">
+                          {item.label}
+                        </span>
+                        <span className="text-[11px] text-app-text-secondary">
+                          {item.section}
+                        </span>
+                      </span>
+                      <ArrowRight size={14} className="text-app-text-secondary shrink-0" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Notification bell */}
       <div className="relative" ref={dropdownRef}>

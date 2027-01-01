@@ -1,7 +1,10 @@
 import SoutenanceController from "./controller.js"
 import {Router} from 'express'
+import { requireAuth } from '../../middlewares/auth.js';
 
 const router = Router()
+
+router.use(requireAuth)
 
 router.get('/' , SoutenanceController.getAll)
 router.get('/:id' , SoutenanceController.getById)

@@ -21,6 +21,7 @@ import ArchiveRouter from './modules/scolarite/archive/route.js'
 import SalleRouter from './modules/salle/route.js'
 import StatistiquesRouter from './modules/admin/statistiques/route.js'
 import ScolariteDashboardRouter from './modules/scolarite/dashboard/route.js'
+import DeroulementRouter from './modules/scolarite/deroulement/route.js'
 
 dotenv.config({
     path: new URL('../../.env', import.meta.url),
@@ -62,10 +63,10 @@ app.use('/api/salles' , SalleRouter)
 app.use('/api/scolarite/convocations', convocationsRoutes);
 app.use('/api/admin/supervision', supervisionRoutes);
 app.use('/api/scolarite/tableau-de-bord', ScolariteDashboardRouter)
+app.use('/api/scolarite/deroulement', DeroulementRouter)
 app.use('/api/scolarite/decisions' , DecisionRouter)
 app.use('/api/scolarite/planification' , PlanificationRouter)
 app.use('/api/scolarite/archives', ArchiveRouter)
-app.use('/api/scolarite/tableau-de-bord' , ScolariteDashboardRouter)
 
 
 app.use((req, res) => {

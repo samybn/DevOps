@@ -1,5 +1,10 @@
 import { getAllDecisions, getDecisionById, validerCorrections, createAttestation, getUrlAttestation } from './service.js';
 
+function extraireAttestation(attestation) {
+    if (Array.isArray(attestation)) return attestation[0] || null;
+    return attestation || null;
+}
+
 const DecisionController = {
     telechargerAttestation: async (req, res) => {
         const { data: soutenance, error } = await getDecisionById(req.params.id)
@@ -43,16 +48,26 @@ const DecisionController = {
                 throw erreurLecture
             }
 
+            const existante = extraireAttestation(soutenance?.these?.attestation)
+            if (existante) {
+                return res.status(200).json({ soutenance: data, attestation: existante })
+            }
+
             const resultat = await createAttestation(soutenance, req.user.id)
             if (resultat.error) {
                 throw resultat.error
             }
 
-            res.status(200).json({ soutenance: data, attestation: resultat.data })
+            return res.status(200).json({ soutenance: data, attestation: resultat.data })
 
         } catch (err) {
             console.warn('Attestation non générée :', err.message)
-            res.status(200).json({ soutenance: data, attestation: null })
+            return res.status(200).json({
+                soutenance: data,
+                attestation: null,
+                attestationError:
+                    "Corrections validées, mais la génération de l'attestation a échoué. Relancez-la depuis le bouton « Générer l'attestation ».",
+            })
         }
     },
 
@@ -73,7 +88,7 @@ const DecisionController = {
         if (!admis) {
             return res.status(409).json({ error: 'Candidat non admis ou corrections non validées' })
         }
-        if (soutenance.these.attestation) {
+        if (extraireAttestation(soutenance.these?.attestation)) {
             return res.status(409).json({ error: 'Attestation déjà générée' })
         }
 

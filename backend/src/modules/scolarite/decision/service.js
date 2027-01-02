@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { getSupabaseClient } from '../../../config/supabase.js';
 import { BUCKETS, TABLES } from '../../../config/schema.js';
-import { creerUrlSignee, uploaderFichier } from '../../../services/storage.js';
+import { creerUrlSignee, supprimerFichier, uploaderFichier } from '../../../services/storage.js';
 import { genererAttestationPdf } from '../../../utils/pdf.js';
 import { getAppUrl } from '../../../config/auth.js';
 
@@ -79,7 +79,32 @@ export async function validerCorrections(id, userId) {
         .select()
         .maybeSingle();
 
-    return { data, error }
+    if (error || !data) {
+        return { data, error };
+    }
+
+    // Promouvoir le dernier manuscrit corrigé au statut 'valide' afin que l'archive ZIP embarque la version finale
+    const { data: dernierManuscrit, error: errLecture } = await supabase()
+        .from(TABLES.MANUSCRIT)
+        .select('id, statut')
+        .eq('these_id', data.these_id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    if (errLecture) {
+        console.warn('Lecture du manuscrit corrigé impossible :', errLecture.message);
+    } else if (dernierManuscrit && dernierManuscrit.statut !== 'valide') {
+        const { error: errMaj } = await supabase()
+            .from(TABLES.MANUSCRIT)
+            .update({ statut: 'valide' })
+            .eq('id', dernierManuscrit.id);
+        if (errMaj) {
+            console.warn('Statut du manuscrit corrigé non mis à jour :', errMaj.message);
+        }
+    }
+
+    return { data, error: null };
 }
 
 
@@ -113,6 +138,10 @@ export async function createAttestation(soutenance, userId) {
         .insert({ ...attestation, attestation_pdf_url: chemin })
         .select()
         .single();
+
+    if (error) {
+        await supprimerFichier({ bucket: BUCKETS.DOCUMENTS_OFFICIELS, chemin }).catch(() => {});
+    }
 
     return { data, error }
 }

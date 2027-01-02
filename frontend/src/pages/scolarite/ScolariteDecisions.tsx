@@ -83,10 +83,15 @@ export function ScolariteDecisions() {
                   size="sm"
                   disabled={action.busy}
                   onClick={() =>
-                    action.run(
-                      () => apiFetch(`${BASE}/${d.id}/valider-corrections`, { method: 'PATCH' }),
-                      'Corrections validées.'
-                    )
+                    action.run(async () => {
+                      const res = await apiFetch<{ attestationError?: string }>(
+                        `${BASE}/${d.id}/valider-corrections`,
+                        { method: 'PATCH' }
+                      );
+                      if (res.attestationError) {
+                        throw new Error(res.attestationError);
+                      }
+                    }, 'Corrections validées et attestation générée.')
                   }
                 >
                   Valider les corrections

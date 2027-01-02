@@ -264,3 +264,120 @@ test('archive : un pack absent du stockage donne une erreur 404', async () => {
     const { error } = await archivage.telechargerPack('ar1');
     assert.equal(error.statusCode, 404);
 });
+
+test('deroulement : la route /api/scolarite/deroulement/:id est montée et protégée', async () => {
+    db = createMemorySupabase({
+        profile: [{ id: 'scol', role: 'scolarite', actif: true }],
+        soutenance: [
+            {
+                id: '11111111-1111-4111-8111-111111111111',
+                these_id: 't1',
+                statut: 'CONVOQUEE',
+                date_soutenance: '2027-04-10',
+                these: { id: 't1', titre: 'Thèse test', jury_member: [] },
+            },
+        ],
+    });
+
+    const sansAuth = await fetch(`${url}/api/scolarite/deroulement/11111111-1111-4111-8111-111111111111`);
+    assert.equal(sansAuth.status, 401);
+
+    const avecAuth = await fetch(`${url}/api/scolarite/deroulement/11111111-1111-4111-8111-111111111111`, {
+        headers: { Authorization: jeton('scol', 'scolarite') },
+    });
+    assert.equal(avecAuth.status, 200);
+});
+
+test('validerCorrections promeut le dernier manuscrit corrigé au statut valide', async () => {
+    db = createMemorySupabase({
+        soutenance: [
+            {
+                id: 's-corr',
+                these_id: 't-corr',
+                decision: 'ADMIS_AVEC_CORRECTIONS',
+                statut_corrections: 'DEPOSE',
+            },
+        ],
+        manuscrit: [
+            { id: 'm1', these_id: 't-corr', statut: 'valide', created_at: '2026-01-01T00:00:00.000Z' },
+            { id: 'm2', these_id: 't-corr', statut: 'propose', created_at: '2026-06-01T00:00:00.000Z' },
+        ],
+    });
+
+    const { data, error } = await decisions.validerCorrections('s-corr', 'scol');
+    assert.equal(error, null);
+    assert.equal(data.statut_corrections, 'VALIDE');
+    assert.equal(db.state.manuscrit.find((m) => m.id === 'm2').statut, 'valide');
+});
+
+test('decisions : POST attestation accepte attestation=[] et supprime le PDF si insert échoue', async () => {
+    const removes = [];
+    db = createMemorySupabase({
+        profile: [{ id: 'scol', role: 'scolarite', actif: true }],
+        soutenance: [
+            {
+                id: 's-att',
+                these_id: 't-att',
+                decision: 'ADMIS',
+                mention: 'Honorable',
+                date_soutenance: '2026-12-01',
+                these: {
+                    id: 't-att',
+                    titre: 'Thèse Attestation',
+                    doctorant: { nom: 'A', prenom: 'B' },
+                    attestation: [],
+                },
+            },
+        ],
+        attestation: [],
+    });
+
+    const res = await fetch(`${url}/api/scolarite/decisions/s-att/attestation`, {
+        method: 'POST',
+        headers: { Authorization: jeton('scol', 'scolarite') },
+    });
+    assert.equal(res.status, 201);
+    assert.equal(db.state.attestation.length, 1);
+
+    // Simuler une erreur d'insert BDD après upload PDF : vérifie le rollback Storage
+    const baseDb = createMemorySupabase({ attestation: [] });
+    db = {
+        ...baseDb,
+        from: (table) => {
+            if (table === 'attestation') {
+                return {
+                    insert: () => ({
+                        select: () => ({
+                            single: async () => ({
+                                data: null,
+                                error: { code: '23505', message: 'duplicate' },
+                            }),
+                        }),
+                    }),
+                };
+            }
+            return baseDb.from(table);
+        },
+        storage: {
+            from: () => ({
+                upload: async (path) => ({ data: { path }, error: null }),
+                remove: async (paths) => {
+                    removes.push(...paths);
+                    return { data: paths, error: null };
+                },
+            }),
+        },
+    };
+
+    const failRes = await decisions.createAttestation(
+        {
+            date_soutenance: '2026-12-01',
+            mention: 'Honorable',
+            these: { id: 't-att', titre: 'Thèse Attestation', doctorant: { nom: 'A', prenom: 'B' } },
+        },
+        'scol'
+    );
+    assert.equal(failRes.error.code, '23505');
+    assert.equal(removes.length, 1);
+    assert.match(removes[0], /^attestations\/ATTEST-\d{4}-[0-9A-F]{8}\.pdf$/);
+});

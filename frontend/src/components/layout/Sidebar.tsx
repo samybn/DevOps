@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import {
   LayoutDashboard,
   FileText,
+  FilePlus2,
   Upload,
   Users,
   CheckCircle,
@@ -61,6 +62,7 @@ const navigationByRole: Record<Role, { roleLabel: string; sections: NavSection[]
         title: '',
         items: [
           { label: 'Mes doctorants', icon: <GraduationCap size={20} />, to: '/directeur/doctorants' },
+          { label: 'Nouvelle thèse', icon: <FilePlus2 size={20} />, to: '/directeur/theses/nouvelle' },
         ],
       },
     ],
@@ -94,6 +96,7 @@ const navigationByRole: Record<Role, { roleLabel: string; sections: NavSection[]
         title: '',
         items: [
           { label: 'Tableau de bord', icon: <LayoutDashboard size={20} />, to: '/scolarite' },
+          { label: 'Nouvelle thèse', icon: <FilePlus2 size={20} />, to: '/scolarite/theses/nouvelle' },
           { label: 'Planification', icon: <CalendarDays size={20} />, to: '/scolarite/planification' },
           { label: 'Convocations', icon: <Mail size={20} />, to: '/scolarite/convocations' },
           { label: 'Décisions', icon: <Gavel size={20} />, to: '/scolarite/decisions' },
@@ -109,6 +112,7 @@ const navigationByRole: Record<Role, { roleLabel: string; sections: NavSection[]
         title: '',
         items: [
           { label: 'Utilisateurs', icon: <UserCog size={20} />, to: '/admin/utilisateurs' },
+          { label: 'Nouvelle thèse', icon: <FilePlus2 size={20} />, to: '/admin/theses/nouvelle' },
           { label: 'Règles du jury', icon: <Scale size={20} />, to: '/admin/regles-jury' },
           { label: 'Salles', icon: <Building2 size={20} />, to: '/admin/salles' },
           { label: 'Supervision', icon: <Activity size={20} />, to: '/admin/supervision' },

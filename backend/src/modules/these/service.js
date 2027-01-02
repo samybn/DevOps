@@ -1,7 +1,8 @@
+import { TABLES } from '../../config/schema.js';
 import { getSupabaseClient } from '../../config/supabase.js';
 
 const supabase = () => getSupabaseClient()
-const TABLE = 'these';
+const TABLE = TABLES.THESE;
 
 // La these + noms du doctorant + des directeurs
 const COLONNES = `
@@ -91,4 +92,38 @@ export async function getThesesByStatut(statut) {
         .eq('statut', statut);
 
     return { data, error }
+}
+
+/** Profils actifs sélectionnables pour créer une thèse (champs minimaux uniquement). */
+export async function getActeursPourThese(supabaseClient) {
+    const db = supabaseClient || supabase();
+    const [docRes, dirRes] = await Promise.all([
+        db
+            .from(TABLES.PROFILE)
+            .select('id, nom, prenom, role, matricule, departement, laboratoire')
+            .eq('role', 'doctorant')
+            .eq('actif', true)
+            .order('nom'),
+        db
+            .from(TABLES.PROFILE)
+            .select('id, nom, prenom, role, grade, departement, laboratoire')
+            .in('role', ['directeur', 'jury'])
+            .eq('actif', true)
+            .order('nom'),
+    ]);
+
+    if (docRes.error) return { data: null, error: docRes.error };
+    if (dirRes.error) return { data: null, error: dirRes.error };
+
+    const directeurs = (dirRes.data || []).filter((p) => p.role === 'directeur');
+    const coDirecteurs = dirRes.data || [];
+
+    return {
+        data: {
+            doctorants: docRes.data || [],
+            directeurs,
+            coDirecteurs,
+        },
+        error: null,
+    };
 }

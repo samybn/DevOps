@@ -32,6 +32,7 @@ const SEARCH_LINKS_BY_ROLE: Record<UserRole, SearchLink[]> = {
   ],
   directeur: [
     { label: 'Mes doctorants', section: 'Direction', to: '/directeur/doctorants' },
+    { label: 'Nouvelle thèse', section: 'Direction', to: '/directeur/theses/nouvelle' },
   ],
   departement: [
     { label: 'Validations de jurys', section: 'Département', to: '/departement/validations' },
@@ -41,6 +42,7 @@ const SEARCH_LINKS_BY_ROLE: Record<UserRole, SearchLink[]> = {
   ],
   scolarite: [
     { label: 'Tableau de bord', section: 'Scolarité', to: '/scolarite' },
+    { label: 'Nouvelle thèse', section: 'Scolarité', to: '/scolarite/theses/nouvelle' },
     { label: 'Planification', section: 'Scolarité', to: '/scolarite/planification' },
     { label: 'Convocations', section: 'Scolarité', to: '/scolarite/convocations' },
     { label: 'Décisions', section: 'Scolarité', to: '/scolarite/decisions' },
@@ -48,6 +50,7 @@ const SEARCH_LINKS_BY_ROLE: Record<UserRole, SearchLink[]> = {
   ],
   admin: [
     { label: 'Utilisateurs', section: 'Administration', to: '/admin/utilisateurs' },
+    { label: 'Nouvelle thèse', section: 'Administration', to: '/admin/theses/nouvelle' },
     { label: 'Règles du jury', section: 'Administration', to: '/admin/regles-jury' },
     { label: 'Salles', section: 'Administration', to: '/admin/salles' },
     { label: 'Supervision', section: 'Administration', to: '/admin/supervision' },

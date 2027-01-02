@@ -29,6 +29,7 @@ import { ScolariteConvocations } from './pages/scolarite/ScolariteConvocations';
 import { ScolariteDeroulement } from './pages/scolarite/ScolariteDeroulement';
 import { ScolariteDecisions } from './pages/scolarite/ScolariteDecisions';
 import { ScolariteArchives } from './pages/scolarite/ScolariteArchives';
+import { NouvelleThesePage } from './pages/theses/NouvelleThesePage';
 import { AdminUtilisateurs } from './pages/admin/AdminUtilisateurs';
 import { AdminReglesJury } from './pages/admin/AdminReglesJury';
 import { AdminSalles } from './pages/admin/AdminSalles';
@@ -93,6 +94,7 @@ export function App() {
       <Route element={<ProtectedRoute allowedRoles={['directeur']} />}>
         <Route element={<AppLayout role="directeur" />}>
           <Route path="/directeur/doctorants" element={<DirecteurDashboard />} />
+          <Route path="/directeur/theses/nouvelle" element={<NouvelleThesePage />} />
           <Route path="/directeur/these/:id" element={<DirecteurThese />} />
           <Route path="/directeur/these/:id/jury" element={<DirecteurJury />} />
         </Route>
@@ -120,6 +122,7 @@ export function App() {
       <Route element={<ProtectedRoute allowedRoles={['scolarite']} />}>
         <Route element={<AppLayout role="scolarite" />}>
           <Route path="/scolarite" element={<ScolariteDashboard />} />
+          <Route path="/scolarite/theses/nouvelle" element={<NouvelleThesePage />} />
           <Route path="/scolarite/planification" element={<ScolaritePlanification />} />
           <Route path="/scolarite/convocations" element={<ScolariteConvocations />} />
           <Route path="/scolarite/soutenance/:id/deroulement" element={<ScolariteDeroulement />} />
@@ -132,6 +135,7 @@ export function App() {
       <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
         <Route element={<AppLayout role="admin" />}>
           <Route path="/admin/utilisateurs" element={<AdminUtilisateurs />} />
+          <Route path="/admin/theses/nouvelle" element={<NouvelleThesePage />} />
           <Route path="/admin/regles-jury" element={<AdminReglesJury />} />
           <Route path="/admin/salles" element={<AdminSalles />} />
           <Route path="/admin/supervision" element={<AdminSupervision />} />

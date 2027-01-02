@@ -64,10 +64,13 @@ export function createMemorySupabase(seed = {}, files = {}, rpcs = {}) {
                     files[`${bucket}/${path}`] = contenu;
                     return { data: { path }, error: null };
                 },
-                createSignedUrl: async (path) => ({
-                    data: { signedUrl: `https://fichiers.test/${bucket}/${path}` },
-                    error: null,
-                }),
+                createSignedUrl: async (path) =>
+                    files[`${bucket}/${path}`]
+                        ? {
+                            data: { signedUrl: `https://fichiers.test/${bucket}/${path}` },
+                            error: null,
+                        }
+                        : { data: null, error: { message: 'Object not found' } },
                 download: async (path) => {
                     const contenu = files[`${bucket}/${path}`];
                     return contenu

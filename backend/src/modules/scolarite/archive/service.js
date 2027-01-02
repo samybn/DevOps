@@ -359,7 +359,7 @@ export async function cloturerThese(theseId, { userId, ipAddress = null, ceristR
 
         archive = data;
     } catch (err) {
-        await supprimerFichier({ bucket: BUCKETS.ARCHIVES, chemin }).catch(() => {});
+        await supprimerFichier({ bucket: BUCKETS.ARCHIVES, chemin }).catch(() => { });
         throw err;
     }
 
@@ -371,7 +371,7 @@ export async function cloturerThese(theseId, { userId, ipAddress = null, ceristR
 
     } catch (err) {
         await supabase().from(TABLES.ARCHIVE).delete().eq('id', archive.id);
-        await supprimerFichier({ bucket: BUCKETS.ARCHIVES, chemin }).catch(() => {});
+        await supprimerFichier({ bucket: BUCKETS.ARCHIVES, chemin }).catch(() => { });
         throw err;
     }
 
@@ -420,6 +420,12 @@ export async function telechargerPack(archiveId) {
             error: null,
         };
     } catch (err) {
+        if (/object not found/i.test(err.message)) {
+            return {
+                data: null,
+                error: createHttpError(404, 'Le pack ZIP est absent du stockage.'),
+            };
+        }
         return { data: null, error: createHttpError(500, `Génération URL signée impossible : ${err.message}`) };
     }
 }

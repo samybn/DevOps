@@ -117,13 +117,53 @@ export async function createAttestation(soutenance, userId) {
     return { data, error }
 }
 
+/** Reconstruit le PDF à partir de l'attestation enregistrée (même numéro, même code). */
+async function regenererPdf(attestation, soutenance) {
+    const pdf = await genererAttestationPdf({
+        attestation,
+        these: soutenance.these,
+        doctorant: soutenance.these.doctorant,
+        soutenance,
+        verificationUrl: `${getAppUrl()}/verification/${attestation.code_verification}`,
+    })
+
+    const chemin = `attestations/${attestation.numero_attestation}.pdf`
+    await uploaderFichier({ bucket: BUCKETS.DOCUMENTS_OFFICIELS, chemin, buffer: pdf, upsert: true })
+
+    const { error } = await supabase()
+        .from(TABLES.ATTESTATION)
+        .update({ attestation_pdf_url: chemin })
+        .eq('id', attestation.id)
+    if (error) {
+        throw error
+    }
+    return chemin
+}
+
 /** Lien temporaire de téléchargement de l'attestation d'une soutenance. */
 export async function getUrlAttestation(soutenance) {
-    const attestation = [soutenance?.these?.attestation].flat()[0]
-    if (!attestation?.attestation_pdf_url) return null
+    if (!soutenance) return null
 
-    return creerUrlSignee({
-        bucket: BUCKETS.DOCUMENTS_OFFICIELS,
-        chemin: attestation.attestation_pdf_url,
-    })
+    const { data: attestation, error } = await supabase()
+        .from(TABLES.ATTESTATION)
+        .select('*')
+        .eq('these_id', soutenance.these.id)
+        .maybeSingle()
+    if (error) {
+        throw error
+    }
+    if (!attestation) return null
+
+    const signer = (chemin) => creerUrlSignee({ bucket: BUCKETS.DOCUMENTS_OFFICIELS, chemin })
+
+    if (attestation.attestation_pdf_url) {
+        try {
+            return await signer(attestation.attestation_pdf_url)
+        } catch (err) {
+            // Seul un fichier absent se répare ; les autres erreurs remontent
+            if (!/object not found/i.test(err.message)) throw err
+        }
+    }
+
+    return signer(await regenererPdf(attestation, soutenance))
 }

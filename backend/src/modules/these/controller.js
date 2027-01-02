@@ -6,8 +6,12 @@ import {
     createThese,
     updateThese,
     deleteThese,
-    getThesesByStatut
+    getThesesByStatut,
+    getActeursPourThese,
 } from "./service.js";
+import { TABLES } from "../../config/schema.js";
+import { enregistrerAudit, getClientIp } from "../../services/audit.js";
+import { notifierSansBloquer } from "../../services/notifications.js";
 
 import { validate } from "../../utils/validate.js";
 import {
@@ -65,8 +69,28 @@ const TheseController = {
         res.status(200).json(data)
     },
 
+    getActeurs: async (req, res) => {
+        const { data, error } = await getActeursPourThese();
+        if (error) {
+            throw error;
+        }
+        res.status(200).json(data);
+    },
+
     create: async (req, res) => {
-        const these = validate(createTheseSchema, req.body)
+        const saisie = validate(createTheseSchema, req.body);
+
+        // Un directeur ne peut créer une thèse que sous sa propre direction et au statut PROPOSE
+        const these =
+            req.user?.role === 'directeur'
+                ? { ...saisie, directeur_id: req.user.id, statut: 'PROPOSE' }
+                : { ...saisie, statut: saisie.statut ?? 'PROPOSE' };
+
+        if (these.co_directeur_id && these.co_directeur_id === these.directeur_id) {
+            return res.status(400).json({
+                error: 'Le co-directeur doit être différent du directeur principal.',
+            });
+        }
 
         const { data, error } = await createThese(these)
         if (error) {
@@ -84,6 +108,35 @@ const TheseController = {
             }
             throw error
         }
+
+        await Promise.all([
+            notifierSansBloquer([data.doctorant_id], {
+                theseId: data.id,
+                titre: 'Nouveau dossier de thèse créé',
+                message: `Votre dossier de thèse « ${data.titre} » (${data.numero_dossier}) a été créé.`,
+                type: 'info',
+                lien: '/doctorant/these',
+            }),
+            notifierSansBloquer([data.directeur_id, data.co_directeur_id], {
+                theseId: data.id,
+                titre: 'Nouveau dossier de thèse attribué',
+                message: `Le dossier « ${data.titre} » (${data.numero_dossier}) est désormais disponible dans votre espace.`,
+                type: 'info',
+                lien: `/directeur/these/${data.id}`,
+            }),
+            enregistrerAudit({
+                userId: req.user?.id || null,
+                action: 'CREATION_THESE',
+                entite: TABLES.THESE,
+                entiteId: data.id,
+                details: {
+                    numero_dossier: data.numero_dossier,
+                    doctorant_id: data.doctorant_id,
+                    directeur_id: data.directeur_id,
+                },
+                ipAddress: getClientIp(req),
+            }),
+        ]);
 
         res.status(201).json(data)
     },

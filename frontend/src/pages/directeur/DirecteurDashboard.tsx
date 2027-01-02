@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ClipboardList, Clock, Search, Users, XCircle } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Clock, FilePlus2, Search, Users, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Alert, Loading } from '@/components/ui/Feedback';
@@ -75,16 +75,21 @@ export function DirecteurDashboard() {
 
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <span className="text-caption text-app-text-secondary tracking-wide uppercase">
-          Espace Directeur de thèse
-        </span>
-        <h1 className="font-serif text-h1 text-app-text">
-          Bonjour, {user?.prenom} {user?.nom}
-        </h1>
-        <p className="text-body text-app-text-secondary">
-          Suivi de vos doctorants et des jurys de soutenance.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-2">
+          <span className="text-caption text-app-text-secondary tracking-wide uppercase">
+            Espace Directeur de thèse
+          </span>
+          <h1 className="font-serif text-h1 text-app-text">
+            Bonjour, {user?.prenom} {user?.nom}
+          </h1>
+          <p className="text-body text-app-text-secondary">
+            Suivi de vos doctorants et des jurys de soutenance.
+          </p>
+        </div>
+        <Link to="/directeur/theses/nouvelle">
+          <Button icon={<FilePlus2 size={16} />}>Nouvelle thèse</Button>
+        </Link>
       </div>
 
       <Alert message={error || anomalie} />

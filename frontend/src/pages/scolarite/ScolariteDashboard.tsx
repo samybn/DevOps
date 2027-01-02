@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { FilePlus2 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -35,7 +36,12 @@ export function ScolariteDashboard() {
 
   return (
     <>
-      <h1 className="font-serif text-h1 text-app-text">Tableau de bord scolarité</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-serif text-h1 text-app-text">Tableau de bord scolarité</h1>
+        <Link to="/scolarite/theses/nouvelle">
+          <Button icon={<FilePlus2 size={16} />}>Nouvelle thèse</Button>
+        </Link>
+      </div>
 
       <div className="grid grid-cols-4 gap-4 w-full max-lg:grid-cols-2 max-sm:grid-cols-1">
         {[

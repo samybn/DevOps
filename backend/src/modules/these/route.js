@@ -17,6 +17,12 @@ const ROLES_LECTURE = [
     'departement',
 ];
 
+router.get(
+    '/acteurs',
+    requireRole('admin', 'scolarite', 'directeur'),
+    TheseController.getActeurs
+)
+
 router.get('/', requireRole(...ROLES_LECTURE), TheseController.getAll)
 
 

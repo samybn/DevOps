@@ -20,6 +20,8 @@ const { signSessionToken } = await import('../src/middlewares/auth.js');
 const jeton = (id, role) => `Bearer ${signSessionToken({ id, role })}`;
 const planification = await import('../src/modules/scolarite/planification/service.js');
 const deroulement = await import('../src/modules/scolarite/deroulement/service.js');
+const decisions = await import('../src/modules/scolarite/decision/service.js');
+const archivage = await import('../src/modules/scolarite/archive/service.js');
 const stats = await import('../src/modules/admin/statistiques/service.js');
 const { decisionSchema } = await import('../src/validators/deroulementSchema.js');
 
@@ -230,4 +232,35 @@ test('admin : seules les personnes autorisées accèdent aux routes', async () =
     assert.equal((await appeler('/api/salles', 'scol', 'scolarite', creation)).status, 403);
     assert.equal((await appeler('/api/salles', 'adm', 'admin', creation)).status, 201);
     assert.equal((await appeler('/api/salles/actives', 'scol', 'scolarite')).status, 200);
+});
+
+test('attestation : un PDF absent du stockage est régénéré', async () => {
+    const attestation = {
+        id: 'a1',
+        these_id: 't1',
+        numero_attestation: 'ATTEST-2026-TEST',
+        code_verification: 'DZ-UNIV-2026-TEST',
+        date_delivrance: '2026-12-01',
+        attestation_pdf_url: 'attestations/disparu.pdf',
+    };
+    db = createMemorySupabase({ attestation: [attestation] });
+
+    const { url: lien } = await decisions.getUrlAttestation({
+        date_soutenance: '2026-11-30',
+        decision: 'ADMIS',
+        these: { id: 't1', titre: 'Réseaux', doctorant: { nom: 'A', prenom: 'B' } },
+    });
+
+    assert.match(lien, /ATTEST-2026-TEST\.pdf$/);
+    assert.equal(
+        db.state.attestation[0].attestation_pdf_url,
+        'attestations/ATTEST-2026-TEST.pdf'
+    );
+});
+
+test('archive : un pack absent du stockage donne une erreur 404', async () => {
+    db = createMemorySupabase({ archive: [{ id: 'ar1', pack_zip_url: 'TH-1/pack.zip' }] });
+
+    const { error } = await archivage.telechargerPack('ar1');
+    assert.equal(error.statusCode, 404);
 });

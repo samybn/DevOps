@@ -165,8 +165,23 @@ test('deposerRapport notifie scolarite et chaque acteur avec un lien valide', as
     assert.equal(liensParUser.rap2, '/jury/theses');
 });
 
-test('deposerRapport conserve rapport_signe sans nouveau PDF et rejette PDF corrompu ou > 15 Mo', async () => {
+test('deposerRapport exige un PDF au premier depot, conserve rapport_signe ensuite et rejette PDF corrompu ou > 15 Mo', async () => {
     const sb = creerSupabaseJury(seedDeBase());
+
+    await assert.rejects(
+        () =>
+            deposerRapport(
+                {
+                    userId: 'rap2',
+                    juryMemberId: 'jm2',
+                    avis: 'FAVORABLE',
+                    appreciation: 'Premier dépôt sans fichier PDF joint.',
+                    pdfBuffer: null,
+                },
+                sb
+            ),
+        (err) => err.statusCode === 400
+    );
 
     const updated = await deposerRapport(
         {

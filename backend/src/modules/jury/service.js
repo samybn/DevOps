@@ -135,6 +135,12 @@ export async function deposerRapport(
     if (member.qualite !== 'RAPPORTEUR') {
         throw createHttpError(403, 'Seuls les rapporteurs peuvent déposer un rapport.');
     }
+    if (!pdfBuffer && !member.rapport_url) {
+        throw createHttpError(
+            400,
+            'Le rapport signé au format PDF est obligatoire lors du premier dépôt (requis pour l’archivage final).'
+        );
+    }
 
     let rapportUrl = null;
     if (pdfBuffer) {

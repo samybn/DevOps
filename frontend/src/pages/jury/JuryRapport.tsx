@@ -74,6 +74,13 @@ export function JuryRapport() {
 
   const submit = async () => {
     if (!id) return;
+    if (!file && !commission?.rapport_signe) {
+      setFeedback({
+        type: 'error',
+        text: "Veuillez joindre le rapport signé au format PDF (obligatoire pour l'archivage final).",
+      });
+      return;
+    }
     setBusy(true);
     setFeedback(null);
     try {
@@ -185,17 +192,24 @@ export function JuryRapport() {
         </label>
 
         <label className="text-label text-app-text">
-          Rapport signé (PDF facultatif, max 15 Mo)
+          {commission?.rapport_signe
+            ? 'Remplacer le rapport signé (PDF optionnel, max 15 Mo)'
+            : 'Rapport signé * (PDF obligatoire, max 15 Mo)'}
           <input
             className="block mt-2 text-body-sm"
             type="file"
             accept="application/pdf,.pdf"
+            required={!commission?.rapport_signe}
             disabled={nonRapporteur}
             onChange={(e) => setFile(e.target.files?.[0] || null)}
           />
-          {commission?.rapport_signe && !file && (
+          {commission?.rapport_signe && !file ? (
             <span className="block mt-1 text-tiny text-app-text-secondary">
               Un PDF signé est déjà enregistré : il sera conservé si vous ne sélectionnez pas de nouveau fichier.
+            </span>
+          ) : (
+            <span className="block mt-1 text-tiny text-app-text-secondary">
+              Ce PDF signé est requis pour la clôture et l&apos;archivage définitif de la thèse.
             </span>
           )}
         </label>
